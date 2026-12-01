@@ -46,7 +46,7 @@ split method when reporting results.
 
 ## One-factor diagnostics
 
-Use the stand-in while Member 1's architecture is unavailable. Keep all other
+These were run during development, before Member 1's model was integrated. Keep all other
 settings fixed, use seeds 42, 43, and 44, and inspect only validation metrics
 when choosing configuration values. Hidden size 2 is outside the README's
 4-8 range and is diagnostic only.
@@ -71,13 +71,68 @@ validation MSE for learned/random/fixed phase selection, each phase's selection
 frequency, and pairwise variant disagreement on the same validation examples.
 Random selection is seeded identically across variants. Fixed selection always
 uses phase 0. These selection comparisons are stand-in diagnostics, not
-replacements for Member 1's architecture tests.
+replacements for Member 1's architecture tests. Selection diagnostics are only
+implemented for the stand-in.
 
 After deciding the epoch budget and hidden size from validation, train the
 final Norm and degree 1-4 variants with at least three seeds. Only then run
 `python evaluate.py` to use the held-out test split for final metrics, shared
 seeded noise corruption at clean/30/20/10/0 dB, and Member 2's order analysis.
 No hyperparameter or model-selection decisions may use those test results.
+
+## Final experiment (Member 1 model)
+
+```bash
+python train.py --hidden 8 --epochs 100 --seeds 42 43 44 --tag main100
+python evaluate.py --tag main100 --validation_only
+python evaluate.py --tag main100
+```
+
+Synthetic data (256 / 64 / 64), CPU, batch 16, Adam 1e-3, 15 runs, 0 failed.
+The epoch budget was raised from 5 to 30 and then 100 using training and
+validation curves, and fixed at 100 before test evaluation.
+
+| Model | Validation MSE | Test MSE | Test minus Norm (paired mean +/- std) | Parameters | Seconds per epoch |
+|---|---:|---:|---:|---:|---:|
+| Norm | 0.006121 | 0.005571 | - | 2068 | 0.306 |
+| PolyDec 1 | 0.006143 | 0.005587 | +0.000016 +/- 0.000040 | 2071 | 0.318 |
+| PolyDec 2 | 0.006166 | 0.005663 | +0.000092 +/- 0.000075 | 2074 | 0.317 |
+| PolyDec 3 | 0.006707 | 0.006083 | +0.000512 +/- 0.000151 | 2078 | 0.326 |
+| PolyDec 4 | 0.006805 | 0.006125 | +0.000554 +/- 0.000453 | 2083 | 0.331 |
+
+Full-precision values are in `results/main100/`.
+
+- Higher polynomial degree did not improve reconstruction. Norm and degree 1 were
+  practically tied, degree 2 was slightly higher in all three seeds, and degrees
+  3 and 4 were about 9-10% higher in all three seeds.
+- Measured circular shift error was 0.0 in all 15 runs.
+- Training loss and validation MSE were still falling at epoch 100, so these are
+  fixed-budget results. Slower learning and a worse final solution cannot be separated.
+- Epoch times include gradient logging, which does extra work for PolyDec.
+  Treat timing differences as indicative.
+- Three seeds and synthetic data only. This is not evidence about PolSAR data.
+
+### Noise robustness (test MSE against clean targets, mean of 3 seeds)
+
+| Input SNR | Norm | d1 | d2 | d3 | d4 |
+|---|---:|---:|---:|---:|---:|
+| clean | 0.005571 | 0.005587 | 0.005663 | 0.006083 | 0.006125 |
+| 30 dB | 0.006219 | 0.006225 | 0.006325 | 0.006765 | 0.006801 |
+| 20 dB | 0.012116 | 0.012139 | 0.012169 | 0.012614 | 0.012639 |
+| 10 dB | 0.068729 | 0.068643 | 0.068763 | 0.069155 | 0.068817 |
+| 0 dB | 0.586949 | 0.586268 | 0.587077 | 0.583920 | 0.581086 |
+
+Error rises steeply with noise for every variant. Degrees 3 and 4 remain worse
+than Norm in all seeds at 30 and 20 dB. At 10 dB the differences are mixed. At
+0 dB, degrees 1, 3 and 4 are lower than Norm in all three seeds, by at most about
+1% on average. No variant is consistently more robust across noise levels.
+
+### Polynomial order analysis (clean test split, no retraining)
+
+Removing orders changed test MSE very little: at most about 2e-4 in any single
+run, with both signs, and in many runs not at all. No order was consistently
+important across seeds. Higher-order terms often had the largest contribution
+magnitudes, but magnitude did not translate into a consistent MSE effect.
 
 ## Metrics and interpretation
 
