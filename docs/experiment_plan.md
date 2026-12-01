@@ -1,1 +1,135 @@
 # Experiments - Member 3
+
+## Commands (run from the repository root)
+
+```bash
+pip install -r requirements.txt
+python -m pytest -q
+python train.py --stand_in --epochs 1 --tag smoke
+python evaluate.py --stand_in --tag smoke --validation_only
+python evaluate.py --stand_in --tag smoke
+python train.py --epochs 1 --variants norm d2 --tag member1-pilot
+python evaluate.py --tag member1-pilot
+```
+
+The stand-in is for pipeline development and diagnostics only. Its checkpoints
+and outputs are isolated under `checkpoints/stand_in/` and `results/stand_in/`;
+all stand-in CSV rows also identify `model_source=stand_in`. Never report these
+as final architecture results. A checkpoint's source must match the evaluation
+flag; the evaluator refuses to silently cross that boundary.
+
+Outputs include validation and test metrics, training curves, status,
+coefficients, order contributions, order-removal results, corruption scores,
+and plots under `results/<tag>/`. Stand-in evaluations additionally report
+selection-mode MSE, phase frequencies, and pairwise phase disagreements.
+Checkpoints retain best-validation weights and the full training history.
+Completed variants survive interruptions; the active variant restarts from
+epoch 1. Use a new tag when changing settings; `--overwrite` is for matching settings.
+
+## Protocol
+
+| Item | Setting |
+|---|---|
+| Data | Synthetic complex64, 1 x 32 x 32; Gaussian-envelope complex sinusoids, unit mean power |
+| Splits | 256 / 64 / 64, fixed data seeds 0 / 1 / 2 |
+| Optional real data | `--data file.npy`, complex (H,W) or (C,H,W); spatial 70% / 15% / 15% columns |
+| Variants | Norm, PolyDec degrees 1-4 |
+| Optimizer | Adam, 1e-3, batch 16, hidden channels 4-8 |
+| Initial epoch budget | 5; choose a longer budget using validation curves only |
+| Model selection | Lowest validation MSE; test split is for final reporting only |
+| Fairness | Per seed: copied common initial weights, same sample order and seed |
+
+The synthetic data is a structured methodological test, not PolSAR data or a
+PolSAR replication. The optional single-image split has no pixel overlap, but
+nearby columns can remain spatially correlated. Record the data source and the
+split method when reporting results.
+
+## One-factor diagnostics
+
+Use the stand-in while Member 1's architecture is unavailable. Keep all other
+settings fixed, use seeds 42, 43, and 44, and inspect only validation metrics
+when choosing configuration values. Hidden size 2 is outside the README's
+4-8 range and is diagnostic only.
+
+```bash
+python train.py --stand_in --hidden 2 --epochs 5 --seeds 42 43 44 --tag diag-hidden-2
+python train.py --stand_in --hidden 4 --epochs 5 --seeds 42 43 44 --tag diag-hidden-4
+python train.py --stand_in --hidden 8 --epochs 5 --seeds 42 43 44 --tag diag-hidden-8
+python evaluate.py --stand_in --tag diag-hidden-2 --validation_only
+python evaluate.py --stand_in --tag diag-hidden-4 --validation_only
+python evaluate.py --stand_in --tag diag-hidden-8 --validation_only
+
+python train.py --stand_in --hidden 4 --epochs 1 --seeds 42 43 44 --tag diag-epochs-1
+python train.py --stand_in --hidden 4 --epochs 10 --seeds 42 43 44 --tag diag-epochs-10
+python evaluate.py --stand_in --tag diag-epochs-1 --validation_only
+python evaluate.py --stand_in --tag diag-epochs-10 --validation_only
+```
+
+The hidden-4, five-epoch run also supplies the middle point for the epoch
+comparison. Diagnostic evaluation records per-epoch PolyDec gradient norms,
+validation MSE for learned/random/fixed phase selection, each phase's selection
+frequency, and pairwise variant disagreement on the same validation examples.
+Random selection is seeded identically across variants. Fixed selection always
+uses phase 0. These selection comparisons are stand-in diagnostics, not
+replacements for Member 1's architecture tests.
+
+After deciding the epoch budget and hidden size from validation, train the
+final Norm and degree 1-4 variants with at least three seeds. Only then run
+`python evaluate.py` to use the held-out test split for final metrics, shared
+seeded noise corruption at clean/30/20/10/0 dB, and Member 2's order analysis.
+No hyperparameter or model-selection decisions may use those test results.
+
+## Metrics and interpretation
+
+- Complex MSE is the mean of `abs(reconstruction-target)**2`.
+- Shift error compares `f(roll(x))` with `roll(f(x))` in eval mode and includes odd shifts.
+- One complex trainable scalar counts as two real parameters.
+- Epoch time measures training only; evaluation excludes epoch one when possible.
+- Noise variance is `P/(2*10**(SNR/10))` per real component, and noisy inputs are scored against clean targets.
+- PolyDec order contribution uses captured inference logits; order-removal MSE is an inference-only intervention.
+- A tiny MSE difference relative to its between-seed spread is not evidence that a variant is better.
+- Higher polynomial degree is not guaranteed to improve accuracy, convergence, or robustness.
+
+## Verified development diagnostics (stand-in only)
+
+These are actual CPU runs on the synthetic data, with seeds 42/43/44. They
+verify the pipeline and diagnose this stand-in/task pair; they are **not final
+Member 1 results and must not be presented as the project conclusion**.
+
+| Validation comparison | Norm mean MSE |
+|---|---:|
+| Hidden 2, 5 epochs (diagnostic only; below README range) | 0.66320 |
+| Hidden 4, 5 epochs | 0.20784 |
+| Hidden 8, 5 epochs | 0.05602 |
+| Hidden 4, 1 epoch | 0.83586 |
+| Hidden 4, 10 epochs | 0.08671 |
+| Hidden 8, 10 epochs | 0.02371 |
+
+Validation error continued falling through epoch 10. For hidden 8 and 10
+epochs, each PolyDec degree's paired MSE difference from Norm was between
+0.00010 and 0.00013. The mean PolyDec gradient norms were nonzero (about
+5.7e-5 to 6.4e-5); this rules out gradients being exactly absent in the
+stand-in, but does not prove that the learned coefficients are useful.
+
+On the validation split, learned,random and fixed-phase MSEs were very close;
+the learned rule was not consistently better. Nonetheless, learned phase
+choices differed from Norm on about 38-42% of validation images, and
+degree-to-degree disagreement was about 7-14%. This points to a reconstruction
+task that is insensitive to the selection differences, rather than identical
+phase decisions. Removing polynomial orders changed test MSE by small,
+seed-dependent amounts with both signs.
+
+After freezing hidden 8 and 10 epochs using validation only, the stand-in test
+MSEs were 0.02101 (Norm), 0.02104 (degree 1), 0.02098 (degree 2), 0.02102
+(degree 3), and 0.02106 (degree 4), each averaged over three seeds. Stand-in
+shift error was 0.0 for every variant. Across variants, mean test MSE rose
+from 0.0210 clean to 0.0215/0.0260/0.0711/0.5179 at 30/20/10/0 dB. These
+numbers describe only the stand-in on these synthetic examples.
+
+## Paper context
+
+The attached paper copy lacks appendices. The authors' public arXiv version
+(arXiv:2511.21250) includes Appendix F.3: its PolSAR autoencoder used 50
+epochs, 64 initial channels, two encoder/decoder layers, AdamW at 5e-4, and an
+annealed Gumbel temperature. Those values describe a different, much larger
+experiment and do not replace this README's reduced synthetic configuration.
