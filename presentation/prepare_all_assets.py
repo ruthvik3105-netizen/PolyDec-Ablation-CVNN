@@ -1,9 +1,9 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 """Render all LaTeX equations, vector diagrams, and polished figures for the 18-slide deck."""
 import csv
-from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
@@ -12,7 +12,7 @@ from matplotlib.patches import FancyBboxPatch, Patch
 import numpy as np
 import torch
 
-from src.polsar_data import get_polsar_splits, decompress_t3
+from src.polsar_data import get_polsar_splits, decompress_t3, t3_to_pauli_rgb
 from src.polsar_models import build_benchmark_model
 
 RES_DIR = Path("results/polsar_sf/polsar_sf_60ep")
@@ -60,7 +60,7 @@ def polish_csv_plots():
     summary = {r["variant"]: {k: float(v) if k not in ("variant", "label") else v for k, v in r.items()}
                for r in csv.DictReader(open(RES_DIR / "summary.csv"))}
 
-    # --- FIG 1 (includes Cheby D3 highlight!) ---
+    # --- FIG 1 ---
     core = ["strided", "lpf", "dual_rvnn", "aps", "norm", "d1", "d2", "d3", "d4", "d6", "cheby_d3", "mlp"]
     xp = np.arange(len(core))
     cols = [_bar_color(v) for v in core]
@@ -85,13 +85,13 @@ def polish_csv_plots():
     axes[2].set_xticks(xp); axes[2].set_xticklabels(lbls, rotation=25, ha="right")
     axes[2].set_ylabel("Mean Circular Shift Error Cr. S. (%) (↓)")
     axes[2].set_ylim(0, max(vals) * 1.15)
-    axes[2].set_title("C. Shift Equivariance Verification")
+    axes[2].set_title("C. Numerical Shift Equivariance Check")
     for idx, (v, val) in enumerate(zip(core, vals)):
         txt = "0.01%*" if v == "aps" else ("0.00%" if val < 1e-3 else f"{val:.1f}%")
         axes[2].text(idx, val + max(vals) * 0.03, txt, ha="center", va="bottom", fontsize=7.3, fontweight="bold", rotation=90 if val < 1.0 else 0)
-    axes[2].text(0.98, 0.88, "*APS: 1 near-tie flip\n(max 12.75% in s42)", transform=axes[2].transAxes,
-                 ha="right", va="top", fontsize=7.7, color="#1F4E79",
-                 bbox=dict(boxstyle="round,pad=0.28", fc="#EBF5FB", ec="#2980B9", lw=0.7))
+    axes[2].text(0.98, 0.88, "*APS worst single error:\n12.75% in s42 (mean-max 4.25%)\nLPS max observed: 0.0046%", transform=axes[2].transAxes,
+                 ha="right", va="top", fontsize=7.1, color="#1F4E79",
+                 bbox=dict(boxstyle="round,pad=0.26", fc="#EBF5FB", ec="#2980B9", lw=0.7))
 
     legend_elems = [
         Patch(facecolor="#C0392B", label="Non-Equiv. CVNN"),
@@ -106,44 +106,7 @@ def polish_csv_plots():
     plt.savefig(PLOT_DIR / "fig1_benchmark_comparison.png", dpi=240, bbox_inches="tight")
     plt.close()
 
-    # --- FIG 4 (REAL Noise Robustness — now includes ChebyPolyDec D3!) ---
-    noise_summary = list(csv.DictReader(open(RES_DIR / "noise_summary.csv")))
-    snr_labels = ["clean", "30", "20", "10", "0"]
-    n_plot_vars = ["dual_rvnn", "lpf", "strided", "aps", "norm", "d1", "d3", "cheby_d3", "mlp"]
-    n_styles = {
-        "dual_rvnn": ("#7F8C8D", "s", "--"), "lpf": ("#C0392B", "^", ":"),
-        "strided": ("#E74C3C", "v", "-."), "aps": ("#3498DB", "D", "--"),
-        "norm": ("#1F618D", "o", "-"), "d1": ("#16A085", "o", "-"),
-        "d3": ("#F39C12", "^", "-."), "cheby_d3": ("#0B5345", "P", "-"),
-        "mlp": ("#8E44AD", "*", "--"),
-    }
-    x_snr = np.arange(len(snr_labels))
-    fig, axes = plt.subplots(1, 2, figsize=(13.0, 4.75), dpi=240)
-    for v in n_plot_vars:
-        c, mk, ls = n_styles[v]
-        rows = [next(r for r in noise_summary if r["variant"] == v and r["snr_db"] == sl) for sl in snr_labels]
-        m_mse = np.array([float(r["mse_mean"]) for r in rows])
-        s_mse = np.array([float(r["mse_std"]) for r in rows])
-        m_oa = np.array([float(r["h_alpha_oa_mean"]) for r in rows])
-        s_oa = np.array([float(r["h_alpha_oa_std"]) for r in rows])
-        lw = 2.4 if v == "cheby_d3" else 1.8
-        axes[0].plot(x_snr, m_mse, marker=mk, ls=ls, color=c, lw=lw, ms=5.5, label=DISPLAY_NAMES[v])
-        axes[0].fill_between(x_snr, np.maximum(m_mse - s_mse, 1e-4), m_mse + s_mse, color=c, alpha=0.09)
-        axes[1].plot(x_snr, m_oa, marker=mk, ls=ls, color=c, lw=lw, ms=5.5, label=DISPLAY_NAMES[v])
-        axes[1].fill_between(x_snr, m_oa - s_oa, m_oa + s_oa, color=c, alpha=0.09)
-    axes[0].set_yscale("log")
-    axes[0].set_xticks(x_snr); axes[0].set_xticklabels(["Clean", "30 dB", "20 dB", "10 dB", "0 dB"])
-    axes[0].set_xlabel("Input Complex AWGN SNR"); axes[0].set_ylabel("Test Complex MSE vs Clean Target (log)")
-    axes[0].set_title("A. Reconstruction MSE Under Complex AWGN (Measured)")
-    axes[1].set_xticks(x_snr); axes[1].set_xticklabels(["Clean", "30 dB", "20 dB", "10 dB", "0 dB"])
-    axes[1].set_xlabel("Input Complex AWGN SNR"); axes[1].set_ylabel("Cloude-Pottier $H-\\alpha$ OA (%)")
-    axes[1].set_title("B. Polarimetric $H-\\alpha$ Resilience Under Noise (Measured)")
-    axes[1].legend(loc="lower left", ncol=2, fontsize=7.8, framealpha=0.93)
-    plt.tight_layout()
-    plt.savefig(PLOT_DIR / "fig4_noise_robustness_real.png", dpi=240, bbox_inches="tight")
-    plt.close()
-
-    # --- FIG 8 (clean headroom above D3 error bar) ---
+    # --- FIG 8 (Refined neutral title in Panel B) ---
     contrib_rows = list(csv.DictReader(open(RES_DIR / "order_contributions.csv")))
     imp_rows = list(csv.DictReader(open(RES_DIR / "order_importance.csv")))
     poly_vars = ["d1", "d2", "d3", "d4", "d6"]
@@ -157,7 +120,7 @@ def polish_csv_plots():
     axes[0].set_yscale("log"); axes[0].set_ylim(2e-4, 1.5e7)
     axes[0].set_xticks(xo); axes[0].set_xticklabels([f"Order {o}" for o in orders_f])
     axes[0].set_ylabel("Mean Phase-Centered Contribution (log)")
-    axes[0].set_title("A. Exponential Monomial Explosion (Raw PolyDec D6)")
+    axes[0].set_title("A. Stage-2 Monomial Growth (Raw PolyDec D6)")
     axes[0].legend(loc="upper left", framealpha=0.92)
 
     width = 0.78 / len(poly_vars)
@@ -175,13 +138,13 @@ def polish_csv_plots():
     axes[1].set_xticks(range(1, 7))
     axes[1].set_xlabel("Zeroed Polynomial Order (Inference-Only Intervention)")
     axes[1].set_ylabel("$\\Delta$ Test MSE (Masked $-$ Intact)")
-    axes[1].set_title("B. Causal Reconstruction Impact of Removing Orders")
+    axes[1].set_title("B. Inference-Time Order Masking Impact")
     axes[1].legend(ncol=5, loc="upper right", fontsize=8, framealpha=0.94)
     plt.tight_layout()
     plt.savefig(PLOT_DIR / "fig8_order_importance.png", dpi=240, bbox_inches="tight")
     plt.close()
 
-    # --- FIG 9 (Polished non-overlapping annotation in Panel C) ---
+    # --- FIG 9 (Exact 2-decimal % labels including -9.55%, disciplined titles) ---
     degs = [2, 3, 4, 6]
     xd = np.arange(len(degs))
     raw_vs = [f"d{d}" for d in degs]; chb_vs = [f"cheby_d{d}" for d in degs]
@@ -190,7 +153,7 @@ def polish_csv_plots():
     rm = [summary[v]["test_mse_mean"] for v in raw_vs]; rs = [summary[v]["test_mse_std"] for v in raw_vs]
     cm = [summary[v]["test_mse_mean"] for v in chb_vs]; cs = [summary[v]["test_mse_std"] for v in chb_vs]
     axes[0].bar(xd - 0.19, rm, yerr=rs, width=0.36, color="#D97724", capsize=3, edgecolor="black", lw=0.5, label="Raw PolyDec (Gabot et al.)")
-    axes[0].bar(xd + 0.19, cm, yerr=cs, width=0.36, color="#0E7C7B", capsize=3, edgecolor="black", lw=0.5, label="ChebyPolyDec (Ours, 0 extra params)")
+    axes[0].bar(xd + 0.19, cm, yerr=cs, width=0.36, color="#0E7C7B", capsize=3, edgecolor="black", lw=0.5, label="ChebyPolyDec (Same params as raw)")
     axes[0].axhline(summary["norm"]["test_mse_mean"], color="#2980B9", ls="--", lw=1.4, label=f"LPS Norm ({summary['norm']['test_mse_mean']:.4f})")
     axes[0].axhline(summary["mlp"]["test_mse_mean"], color="#8E44AD", ls=":", lw=1.6, label=f"LPS MLP ({summary['mlp']['test_mse_mean']:.4f})")
     axes[0].set_xticks(xd); axes[0].set_xticklabels([f"D{d}\n(+{int(summary[f'd{d}']['proj_params'])})" for d in degs])
@@ -198,8 +161,8 @@ def polish_csv_plots():
     axes[0].set_title("A. Complex MSE: 12/12 Paired Wins")
     for i in range(len(degs)):
         pct = (cm[i] - rm[i]) / rm[i] * 100.0
-        axes[0].text(xd[i] + 0.19, cm[i] + cs[i] + 0.0007, f"{pct:.1f}%", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#0E7C7B")
-    axes[0].legend(loc="upper right", fontsize=7.6, framealpha=0.94)
+        axes[0].text(xd[i] + 0.19, cm[i] + cs[i] + 0.0007, f"{pct:.2f}%", ha="center", va="bottom", fontsize=7.4, fontweight="bold", color="#0E7C7B")
+    axes[0].legend(loc="upper right", fontsize=7.5, framealpha=0.94)
 
     rp = [summary[v]["phase_mae_deg_mean"] for v in raw_vs]; rps = [summary[v]["phase_mae_deg_std"] for v in raw_vs]
     cp = [summary[v]["phase_mae_deg_mean"] for v in chb_vs]; cps = [summary[v]["phase_mae_deg_std"] for v in chb_vs]
@@ -208,27 +171,27 @@ def polish_csv_plots():
     axes[1].axhline(summary["mlp"]["phase_mae_deg_mean"], color="#8E44AD", ls=":", lw=1.6, label=f"LPS MLP ({summary['mlp']['phase_mae_deg_mean']:.2f}°)")
     axes[1].set_xticks(xd); axes[1].set_xticklabels([f"D{d}" for d in degs])
     axes[1].set_ylim(26.5, 33.4); axes[1].set_ylabel("Off-Diagonal Phase MAE (°) (↓)")
-    axes[1].set_title("B. Complex Phase Fidelity Restored")
+    axes[1].set_title("B. Complex Phase Fidelity Improved")
     for i in range(len(degs)):
-        axes[1].text(xd[i] + 0.19, cp[i] + cps[i] + 0.16, f"{cp[i] - rp[i]:+.1f}°", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#0E7C7B")
+        axes[1].text(xd[i] + 0.19, cp[i] + cps[i] + 0.16, f"{cp[i] - rp[i]:+.2f}°", ha="center", va="bottom", fontsize=7.5, fontweight="bold", color="#0E7C7B")
     axes[1].legend(loc="upper right", fontsize=7.8, framealpha=0.94)
 
     ords = list(range(1, 7))
     raw_s2 = [np.mean([float(r["phase_centered_abs"]) for r in contrib_rows if r["variant"] == "d6" and r["stage"] == "stage2" and int(r["order"]) == o]) for o in ords]
     chb_s2 = [np.mean([float(r["phase_centered_abs"]) for r in contrib_rows if r["variant"] == "cheby_d6" and r["stage"] == "stage2" and int(r["order"]) == o]) for o in ords]
     xo = np.arange(len(ords))
-    axes[2].bar(xo - 0.19, raw_s2, width=0.36, color="#C0392B", edgecolor="black", lw=0.5, label="Raw PolyDec D6 (Explodes!)")
-    axes[2].bar(xo + 0.19, chb_s2, width=0.36, color="#0E7C7B", edgecolor="black", lw=0.5, label="ChebyPolyDec D6 (Bounded!)")
+    axes[2].bar(xo - 0.19, raw_s2, width=0.36, color="#C0392B", edgecolor="black", lw=0.5, label="Raw PolyDec D6 (Unbounded)")
+    axes[2].bar(xo + 0.19, chb_s2, width=0.36, color="#0E7C7B", edgecolor="black", lw=0.5, label="ChebyPolyDec D6 (Bounded Basis)")
     axes[2].set_yscale("log"); axes[2].set_ylim(1e-3, 4e7)
     axes[2].set_xticks(xo); axes[2].set_xticklabels([f"O{o}" for o in ords])
     axes[2].set_ylabel("Stage-2 Phase-Centered Contribution (log)")
-    axes[2].set_title("C. Monomial Explosion Completely Cured")
-    axes[2].legend(loc="upper left", fontsize=7.6, framealpha=0.94)
-    axes[2].annotate("1.90×10⁶\n(Exploded!)", xy=(5 - 0.19, raw_s2[-1]), xytext=(2.8, 3.8e6),
+    axes[2].set_title("C. Stage-2 Contribution Scale (D6)")
+    axes[2].legend(loc="upper left", fontsize=7.5, framealpha=0.94)
+    axes[2].annotate("1.90×10⁶", xy=(5 - 0.19, raw_s2[-1]), xytext=(3.1, 4.5e6),
                      arrowprops=dict(arrowstyle="->", color="#C0392B", lw=1.3),
-                     fontsize=7.7, fontweight="bold", color="#C0392B",
+                     fontsize=7.8, fontweight="bold", color="#C0392B",
                      bbox=dict(boxstyle="round,pad=0.22", fc="#FEF2F2", ec="#C0392B", lw=0.7))
-    axes[2].annotate("0.186\n(10⁷× smaller!)", xy=(5 + 0.19, chb_s2[-1]), xytext=(0.45, 5e2),
+    axes[2].annotate("0.186\n(10⁷× lower)", xy=(5 + 0.19, chb_s2[-1]), xytext=(0.45, 5e2),
                      arrowprops=dict(arrowstyle="->", color="#0E7C7B", lw=1.3, connectionstyle="arc3,rad=0.18"),
                      fontsize=7.7, fontweight="bold", color="#0E7C7B",
                      bbox=dict(boxstyle="round,pad=0.22", fc="#E8F8F5", ec="#0E7C7B", lw=0.7))
@@ -237,12 +200,13 @@ def polish_csv_plots():
     plt.close()
 
 
-def polish_fig6_and_fig7():
+def polish_model_plots():
     set_style()
     device = "cuda" if torch.cuda.is_available() else "cpu"
     _, _, test_x, meta = get_polsar_splits()
+    scale, rms = meta["scale"], meta["rms"]
     test_np = test_x.numpy()
-    test_phys = decompress_t3(test_np, scale=meta["scale"], rms=meta["rms"])
+    test_phys = decompress_t3(test_np, scale=scale, rms=rms)
     pauli_var = np.var(test_phys[:, :3].real, axis=(2, 3)).sum(axis=1)
     best_patch_idx = int(np.argsort(pauli_var)[int(0.88 * len(pauli_var))])
 
@@ -252,6 +216,43 @@ def polish_fig6_and_fig7():
         m.load_state_dict(ck["state"])
         return m.to(device).eval()
 
+    @torch.no_grad()
+    def pred_one(v):
+        m = load_s42(v)
+        return m(test_x[best_patch_idx:best_patch_idx + 1].to(device)).cpu().numpy()[0]
+
+    # --- FIG 5 (Now includes Raw PolyDec D3 & Proposed ChebyPolyDec D3 side-by-side!) ---
+    qual_vars = ["dual_rvnn", "lpf", "d2_splitrelu", "d3", "cheby_d3", "mlp"]
+    gt_p = test_np[best_patch_idx]
+    gt_rgb, vmax_rgb = t3_to_pauli_rgb(test_phys[best_patch_idx])
+    cols_q = [("Ground Truth", gt_p, gt_rgb)]
+    for v in qual_vars:
+        pr = pred_one(v)
+        pr_rgb, _ = t3_to_pauli_rgb(decompress_t3(pr, scale=scale, rms=rms), vmax=vmax_rgb)
+        lbl = "Cheby D3 (Ours)" if v == "cheby_d3" else ("Raw PolyDec D3" if v == "d3" else DISPLAY_NAMES[v])
+        cols_q.append((lbl, pr, pr_rgb))
+    err_maps = [np.sqrt(np.mean(np.abs(pr - gt_p) ** 2, axis=0)) for _, pr, _ in cols_q]
+    err_vmax = float(np.percentile(np.stack(err_maps[1:]), 99))
+
+    fig, axes = plt.subplots(3, len(cols_q), figsize=(2.15 * len(cols_q), 6.5), dpi=220)
+    for j, (title, arr, rgb) in enumerate(cols_q):
+        axes[0, j].imshow(rgb)
+        axes[0, j].set_title(title, fontsize=9, fontweight="bold", color="#0E7C7B" if "Ours" in title else "#0F294A")
+        axes[0, j].axis("off")
+        im_e = axes[1, j].imshow(err_maps[j], cmap="inferno", vmin=0, vmax=err_vmax)
+        axes[1, j].axis("off")
+        im_p = axes[2, j].imshow(np.angle(arr[3]), cmap="twilight", vmin=-np.pi, vmax=np.pi)
+        axes[2, j].axis("off")
+    axes[0, 0].text(-0.12, 0.5, "Pauli RGB", transform=axes[0, 0].transAxes, rotation=90, va="center", ha="right", fontweight="bold", fontsize=9.5)
+    axes[1, 0].text(-0.12, 0.5, "Complex RMSE", transform=axes[1, 0].transAxes, rotation=90, va="center", ha="right", fontweight="bold", fontsize=9.5)
+    axes[2, 0].text(-0.12, 0.5, "Phase $\\arg(T_{12})$", transform=axes[2, 0].transAxes, rotation=90, va="center", ha="right", fontweight="bold", fontsize=9.5)
+    fig.colorbar(im_e, ax=axes[1, :].tolist(), fraction=0.015, pad=0.015, label="RMSE")
+    fig.colorbar(im_p, ax=axes[2, :].tolist(), fraction=0.015, pad=0.015, label="Radians")
+    fig.suptitle(f"Qualitative PolSAR Reconstruction Example (San Francisco Test Patch #{best_patch_idx})", fontsize=11.2, fontweight="bold", y=1.01)
+    plt.savefig(PLOT_DIR / "fig5_qualitative_polsar_recon.png", dpi=220, bbox_inches="tight")
+    plt.close()
+
+    # --- FIG 6 (Visual Verification — not "Visual Proof") ---
     sh_vars = ["strided", "lpf", "aps", "d1", "cheby_d3"]
     x_one = test_x[best_patch_idx:best_patch_idx + 1].to(device)
     sh_maps, sh_rel = [], []
@@ -265,7 +266,6 @@ def polish_fig6_and_fig7():
             rel = float(np.linalg.norm(diff) / max(float(np.linalg.norm(y_out.cpu().numpy()[0])), 1e-12) * 100.0)
             sh_maps.append(np.sqrt(np.mean(np.abs(diff) ** 2, axis=0)))
             sh_rel.append(rel)
-
     sh_vmax = max(float(np.percentile(sh_maps[0], 99)), 1e-3)
     fig, axes = plt.subplots(1, len(sh_vars), figsize=(2.6 * len(sh_vars), 2.95), dpi=240)
     for j, v in enumerate(sh_vars):
@@ -274,10 +274,11 @@ def polish_fig6_and_fig7():
         axes[j].set_title(f"{DISPLAY_NAMES[v]}\nRel. Err: {lbl}", fontsize=9, fontweight="bold")
         axes[j].axis("off")
     fig.colorbar(im, ax=axes.tolist(), fraction=0.02, pad=0.02, label="$\\|f(T_{3,5}x) - T_{3,5}f(x)\\|$")
-    fig.suptitle("Visual Proof of Circular Shift Equivariance (Odd Shift $\\Delta=(+3,+5)$ on Real PolSAR Patch)", fontsize=11, fontweight="bold", y=1.03)
+    fig.suptitle("Visual Verification of Circular Shift Equivariance (Odd Shift $\\Delta=(+3,+5)$, Single Test Patch)", fontsize=10.8, fontweight="bold", y=1.03)
     plt.savefig(PLOT_DIR / "fig6_shift_equivariance_visual.png", dpi=240, bbox_inches="tight")
     plt.close()
 
+    # --- FIG 7 (Accurate spectral attenuation labels — no "Half-Nyquist Notch") ---
     summary = {r["variant"]: {k: float(v) if k not in ("variant", "label") else v for k, v in r.items()}
                for r in csv.DictReader(open(RES_DIR / "summary.csv"))}
 
@@ -326,16 +327,16 @@ def polish_fig6_and_fig7():
         ("ground_truth", "Ground Truth PolSAR", "#000000", "-", 2.4),
         ("d1", "LPS PolyDec D1 (No LPF)", "#16A085", "-", 2.0),
         ("d2", "LPS PolyDec D2 (No LPF)", "#2980B9", "--", 1.8),
-        ("d2_postlpf", "D2 + Post-LPF (HF Notch!)", "#D35400", "-.", 2.0),
-        ("lpf", "BlurPool LPF (HF Cutoff!)", "#C0392B", ":", 2.0),
+        ("d2_postlpf", "D2 + Post-LPF (HF Attenuated)", "#D35400", "-.", 2.0),
+        ("lpf", "BlurPool LPF (Severe HF Drop)", "#C0392B", ":", 2.0),
     ]:
         axes[1].plot(freqs, profs[key][1], label=lbl, color=col, ls=ls, lw=lw)
     axes[1].axvline(0.5, color="#555555", ls="--", lw=1.0, alpha=0.75)
-    axes[1].text(0.47, 4.35, "Half-Nyquist\n($\\omega=\\pi/2$)", ha="right", va="top", fontsize=8, color="#444444")
+    axes[1].text(0.47, 4.35, "$\\omega = \\pi/2$\nreference", ha="right", va="top", fontsize=8, color="#444444")
     axes[1].set_xlabel("Normalized Radial Spatial Frequency ($\\omega / \\pi$)")
     axes[1].set_ylabel("Mean 2D-FFT Log Power $\\log_{10}(1+|X(\\omega)|^2)$")
     axes[1].set_title("B. 2D-FFT Radial Power Spectrum")
-    axes[1].legend(fontsize=7.7, loc="upper right", framealpha=0.92)
+    axes[1].legend(fontsize=7.6, loc="upper right", framealpha=0.92)
 
     diff_nolpf = profs["d2"][0] - gt_l2d; diff_lpf = profs["d2_postlpf"][0] - gt_l2d
     combined = np.concatenate([diff_nolpf, np.full((32, 2), np.nan), diff_lpf], axis=1)
@@ -351,14 +352,15 @@ def polish_fig6_and_fig7():
 
 
 def render_math_equations():
+    # Matches exact implementations in src/polsar_models.py & src/projection.py!
     eqs = {
-        "eq_modrelu.png": (r"$\mathrm{modReLU}(z) = \mathrm{ReLU}(|z| + b)\,\frac{z}{|z|+\varepsilon} \quad (\mathrm{exact\ phase\ preservation})$", 13.5, "#0F294A", 8.0),
-        "eq_splitrelu.png": (r"$\mathrm{SplitReLU}(z) = \mathrm{ReLU}(\Re(z)) + j\,\mathrm{ReLU}(\Im(z)) \quad (\mathrm{collapses\ }\theta \to [0,\frac{\pi}{2}])$", 13.0, "#9A3412", 8.0),
+        "eq_modrelu.png": (r"$\mathrm{modReLU}(z) = \mathrm{ReLU}(r + b)\,\frac{z}{r},\;\; r=\sqrt{a^2+b^2+\varepsilon}\;\;(\mathrm{preserves\ phase\ when\ output\ }\neq 0)$", 12.2, "#0F294A", 9.0),
+        "eq_splitrelu.png": (r"$\mathrm{SplitReLU}(z) = \mathrm{ReLU}(\Re(z)) + j\,\mathrm{ReLU}(\Im(z)) \quad (\mathrm{collapses\ nonzero\ }\theta \to [0,\frac{\pi}{2}])$", 12.2, "#9A3412", 9.0),
         "eq_wirtinger.png": (r"$\frac{\partial L}{\partial z^*} = \frac{1}{2}\left(\frac{\partial L}{\partial a} + j\,\frac{\partial L}{\partial b}\right), \quad z = a + jb \in \mathbb{C}, \; L:\mathbb{C}^N \to \mathbb{R}$", 13.0, "#1E3A5F", 8.0),
-        "eq_polydec.png": (r"$\mathrm{PolyDec}_l(\mathbf{z}) = \beta + \sum_{m=1}^{M}\sum_{i=0}^{m} \theta_{m,i}\, a_l^{\,i}\, b_l^{\,m-i}, \quad a_l=\Re(z_l),\; b_l=\Im(z_l)$", 14.0, "#0F294A", 8.0),
+        "eq_polydec.png": (r"$\mathrm{PolyDec}_l(\mathbf{z}) = \beta + \sum_{m=1}^{M}\sum_{i=0}^{m} \theta_{m,i}\, a_l^{\,i}\, b_l^{\,m-i}, \quad a_l=\Re(z_l),\; b_l=\Im(z_l)$", 13.8, "#0F294A", 8.2),
         "eq_mlp.png": (r"$\mathrm{MLP}_l(\mathbf{z}) = W_2\,\mathrm{ReLU}\!\left(W_1 [\Re(z_l),\;\Im(z_l)]^T + \mathbf{b}_1\right) + b_2$", 13.5, "#4A1D6B", 8.0),
         "eq_compress.png": (r"$\mathcal{C}(z) = \log\!\left(1 + \frac{|z|}{s}\right)e^{j\arg(z)} \;\Longleftrightarrow\; \mathcal{C}^{-1}(w) = s\left(e^{|w|}-1\right)e^{j\arg(w)}$", 13.5, "#0F294A", 8.0),
-        "eq_cheby.png": (r"$\tilde{z}_l = \frac{\tanh(|z_l|)}{|z_l|+\varepsilon}\,z_l = \tilde{a}_l + j\tilde{b}_l \in \mathbb{D}, \qquad \mathrm{ChebyPolyDec}_l(\mathbf{z}) = \beta + \sum_{m=1}^{M}\sum_{i=0}^{m}\theta_{m,i}\,T_i(\tilde{a}_l)\,T_{m-i}(\tilde{b}_l)$", 13.5, "#0F294A", 11.5),
+        "eq_cheby.png": (r"$r_l=\sqrt{a_l^2+b_l^2+\varepsilon},\;\;\tilde{z}_l = \frac{\tanh(r_l)}{r_l}\,z_l = \tilde{a}_l + j\tilde{b}_l,\qquad \mathrm{ChebyPolyDec}_l(\mathbf{z}) = \beta + \sum_{m=1}^{M}\sum_{i=0}^{m}\theta_{m,i}\,T_i(\tilde{a}_l)\,T_{m-i}(\tilde{b}_l)$", 12.4, "#0F294A", 12.4),
     }
     for fname, (tex, fsz, col, fw) in eqs.items():
         fig = plt.figure(figsize=(fw, 0.76), dpi=300)
@@ -369,121 +371,8 @@ def render_math_equations():
         plt.close()
 
 
-def render_diagrams():
-    # Diagram 1: 2D Polyphase Permutation
-    fig, ax = plt.subplots(figsize=(7.2, 4.7), dpi=260)
-    ax.set_xlim(0, 10); ax.set_ylim(0, 6.5); ax.axis("off")
-    colors = {(0, 0): "#2E6DB4", (0, 1): "#D97724", (1, 0): "#2B8A67", (1, 1): "#7D4EAB"}
-
-    def draw_grid(x0, y0, cell, mat, title):
-        ax.text(x0 + 2 * cell, y0 + 4 * cell + 0.18, title, ha="center", va="bottom", fontsize=8.8, fontweight="bold", color="#0F294A")
-        for r in range(4):
-            for c in range(4):
-                pr, pc = mat[r][c]
-                rect = FancyBboxPatch((x0 + c * cell, y0 + (3 - r) * cell), cell * 0.92, cell * 0.92,
-                                      boxstyle="round,pad=0.02", fc=colors[(pr % 2, pc % 2)], ec="white", lw=1.0)
-                ax.add_patch(rect)
-                ax.text(x0 + (c + 0.46) * cell, y0 + (3 - r + 0.46) * cell, f"{pr},{pc}",
-                        ha="center", va="center", color="white", fontsize=6.8, fontweight="bold")
-
-    def draw_sub(x0, y0, cell, sub_mat, title, sub_lbl=""):
-        ax.text(x0 + cell, y0 + 2 * cell + 0.14, title, ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#1E293B")
-        for r in range(2):
-            for c in range(2):
-                pr, pc = sub_mat[r][c]
-                rect = FancyBboxPatch((x0 + c * cell, y0 + (1 - r) * cell), cell * 0.92, cell * 0.92,
-                                      boxstyle="round,pad=0.02", fc=colors[(pr % 2, pc % 2)], ec="white", lw=1.0)
-                ax.add_patch(rect)
-                ax.text(x0 + (c + 0.46) * cell, y0 + (1 - r + 0.46) * cell, f"{pr},{pc}",
-                        ha="center", va="center", color="white", fontsize=6.6, fontweight="bold")
-        if sub_lbl:
-            ax.text(x0 + cell, y0 - 0.18, sub_lbl, ha="center", va="top", fontsize=6.8, color="#334155")
-
-    orig = [[(r, c) for c in range(4)] for r in range(4)]
-    shft = [[(r, (c - 1) % 4) for c in range(4)] for r in range(4)]
-    draw_grid(0.25, 4.05, 0.46, orig, "Original 4×4 Feature Map")
-    draw_grid(0.25, 0.85, 0.46, shft, "Shifted Input T(x)  (Δx = +1)")
-    ax.annotate("", xy=(1.17, 3.15), xytext=(1.17, 3.95), arrowprops=dict(arrowstyle="->", color="#C0392B", lw=2.0))
-    ax.text(1.30, 3.55, "Circular\nShift (+1)", fontsize=7.4, color="#C0392B", fontweight="bold", va="center")
-
-    xs = [3.1, 4.85, 6.6, 8.35]
-    p_orig = [[[orig[0][0], orig[0][2]], [orig[2][0], orig[2][2]]], [[orig[0][1], orig[0][3]], [orig[2][1], orig[2][3]]],
-              [[orig[1][0], orig[1][2]], [orig[3][0], orig[3][2]]], [[orig[1][1], orig[1][3]], [orig[3][1], orig[3][3]]]]
-    p_shft = [[[shft[0][0], shft[0][2]], [shft[2][0], shft[2][2]]], [[shft[0][1], shft[0][3]], [shft[2][1], shft[2][3]]],
-              [[shft[1][0], shft[1][2]], [shft[3][0], shft[3][2]]], [[shft[1][1], shft[1][3]], [shft[3][1], shft[3][3]]]]
-    p_names = ["Poly(0,0)", "Poly(0,1)", "Poly(1,0)", "Poly(1,1)"]
-    s_lbls = ["= T_coarse(Poly(0,1))", "= Poly(0,0)", "= T_coarse(Poly(1,1))", "= Poly(1,0)"]
-    for i in range(4):
-        draw_sub(xs[i], 4.5, 0.48, p_orig[i], p_names[i])
-        draw_sub(xs[i], 1.3, 0.48, p_shft[i], f"Slot {p_names[i]}", s_lbls[i])
-    for a, b, col in [(0, 1, "#2E6DB4"), (1, 0, "#D97724"), (2, 3, "#2B8A67"), (3, 2, "#7D4EAB")]:
-        ax.annotate("", xy=(xs[b] + 0.48, 2.72), xytext=(xs[a] + 0.48, 4.35),
-                    arrowprops=dict(arrowstyle="->", color=col, lw=1.8, ls="--", connectionstyle="arc3,rad=0.06"))
-    ax.annotate("", xy=(2.95, 4.98), xytext=(2.22, 4.98), arrowprops=dict(arrowstyle="->", color="#0F294A", lw=1.8))
-    ax.annotate("", xy=(2.95, 1.78), xytext=(2.22, 1.78), arrowprops=dict(arrowstyle="->", color="#0F294A", lw=1.8))
-    ax.text(5.0, 0.15, "Key Property: Circular shifts permute the 4 phases & roll coarse grids → Shift-invariant scorer picks identical physical samples.",
-            ha="center", va="bottom", fontsize=7.6, fontweight="bold", color="#0F294A",
-            bbox=dict(boxstyle="round,pad=0.32", fc="#EBF5FB", ec="#2E6DB4", lw=0.8))
-    plt.tight_layout(pad=0.1)
-    plt.savefig(ASSET_DIR / "diag_polyphase_2d.png", dpi=260, bbox_inches="tight")
-    plt.close()
-
-    # Diagram 2: 2-Stage Symmetric EquivariantComplexAE (now includes ChebyPolyDec!)
-    fig, ax = plt.subplots(figsize=(13.0, 3.85), dpi=260)
-    ax.set_xlim(0, 16.5); ax.set_ylim(0, 5.2); ax.axis("off")
-
-    def box(x, y, w, h, title, sub, fc="#EEF4FA", ec="#1E4D8C", tc="#0F294A"):
-        rect = FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.08,rounding_size=0.15", fc=fc, ec=ec, lw=1.6)
-        ax.add_patch(rect)
-        ax.text(x + w / 2, y + h * 0.68, title, ha="center", va="center", fontsize=8.5, fontweight="bold", color=tc)
-        ax.text(x + w / 2, y + h * 0.30, sub, ha="center", va="center", fontsize=7.1, color="#334155")
-
-    def arrow(x1, y1, x2, y2, lbl="", col="#1E293B", dy=0.20):
-        ax.annotate("", xy=(x2, y2), xytext=(x1, y1), arrowprops=dict(arrowstyle="-|>", color=col, lw=1.5))
-        if lbl:
-            ax.text((x1 + x2) / 2, (y1 + y2) / 2 + dy, lbl, ha="center", va="bottom", fontsize=6.8, color="#334155", fontweight="bold")
-
-    y0, bh = 3.25, 1.35
-    box(0.15, y0, 1.45, bh, "Input T3", "(B, 6, 32, 32)\ncomplex64", "#F8FAFC", "#475569")
-    box(2.05, y0, 1.65, bh, "Enc1 + Act", "Circ. Conv 6→16\nmodReLU", "#EBF5FB", "#1F618D")
-    box(4.15, y0, 1.45, bh, "Down1 (PD)", "2×2 LPS\n→ 16×16", "#E8F8F5", "#117A65")
-    box(6.05, y0, 1.65, bh, "Enc2 + Act", "Circ. Conv 16→32\nmodReLU", "#EBF5FB", "#1F618D")
-    box(8.15, y0, 1.45, bh, "Down2 (PD)", "2×2 LPS\n→ 8×8", "#E8F8F5", "#117A65")
-    box(10.05, y0, 1.45, bh, "Bottleneck", "Circ. 32→32\nmodReLU (8×8)", "#F5EEF8", "#6C3483")
-    box(11.95, y0, 1.40, bh, "Up2 + Dec2", "IPoly(w2) + Conv\n32→16 (16×16)", "#FEF5E7", "#B9770E")
-    box(13.80, y0, 1.40, bh, "Up1 + Dec1", "IPoly(w1) + Conv\n16→6 (32×32)", "#FEF5E7", "#B9770E")
-    box(15.50, y0, 0.90, bh, "Out", "(B,6,\n32,32)", "#F8FAFC", "#475569")
-    for x1, x2 in [(1.60, 2.05), (3.70, 4.15), (5.60, 6.05), (7.70, 8.15), (9.60, 10.05), (11.50, 11.95), (13.35, 13.80), (15.20, 15.50)]:
-        arrow(x1, y0 + bh / 2, x2, y0 + bh / 2)
-
-    ax.annotate("", xy=(12.65, y0 + bh + 0.05), xytext=(8.88, y0 + bh + 0.05),
-                arrowprops=dict(arrowstyle="-|>", color="#7D3C98", lw=1.6, ls="--", connectionstyle="arc3,rad=-0.18"))
-    ax.text(10.76, 5.02, "Matched Stage-2 parity weights w2 (Claim 3)", ha="center", va="bottom", fontsize=7.3, color="#6C3483", fontweight="bold")
-    ax.annotate("", xy=(14.50, y0 - 0.06), xytext=(4.88, y0 - 0.06),
-                arrowprops=dict(arrowstyle="-|>", color="#117A65", lw=1.6, ls="--", connectionstyle="arc3,rad=0.14"))
-    ax.text(9.70, 2.38, "Matched Stage-1 parity weights w1 (Guarantees Exact Circular Shift Equivariance)",
-            ha="center", va="top", fontsize=7.4, color="#117A65", fontweight="bold")
-
-    inset = FancyBboxPatch((0.55, 0.20), 15.40, 1.65, boxstyle="round,pad=0.08,rounding_size=0.18",
-                           fc="#F8FAFC", ec="#94A3B8", lw=1.2, ls="--")
-    ax.add_patch(inset)
-    ax.text(0.85, 1.62, "Inside Each Learnable Polyphase Selector (Shared Weights Across All 4 Phases):",
-            fontsize=8.2, fontweight="bold", color="#0F294A")
-    box(0.85, 0.38, 2.75, 1.05, "Polyphase Split", "4 phases: (00, 01, 10, 11)\nShape: (B, 4, C, H/2, W/2)", "#FFFFFF", "#2E6DB4")
-    box(4.25, 0.38, 3.55, 1.05, "Shared Complex PhaseScorer", "Circ. 3×3 (C→8) + modReLU\n→ 1×1 (8→1) + Global Mean Pool", "#E8F8F5", "#117A65")
-    box(8.55, 0.38, 3.65, 1.05, "Complex-to-Real Projection", "Norm | Raw PolyDec (D1–D6)\nChebyPolyDec (Ours) | MLP", "#FEF5E7", "#C05621")
-    box(12.95, 0.38, 2.75, 1.05, "Phase Selection", "Train: ST Gumbel (τ: 1.0→0.2)\nEval: Hard argmax → w ∈ R^4", "#F5EEF8", "#6C3483")
-    arrow(3.60, 0.90, 4.25, 0.90, "4×", dy=0.06)
-    arrow(7.80, 0.90, 8.55, 0.90, "z ∈ C^4", dy=0.06)
-    arrow(12.20, 0.90, 12.95, 0.90, "s ∈ R^4", dy=0.06)
-    plt.tight_layout(pad=0.05)
-    plt.savefig(ASSET_DIR / "diag_arch_2stage.png", dpi=260, bbox_inches="tight")
-    plt.close()
-
-
 if __name__ == "__main__":
     polish_csv_plots()
-    polish_fig6_and_fig7()
+    polish_model_plots()
     render_math_equations()
-    render_diagrams()
-    print("All 7 equations, 2 architecture diagrams, and polished plots generated cleanly!")
+    print("Updated fig1, fig5 (with Cheby D3!), fig6, fig7, fig8, fig9 & exact LaTeX equations cleanly!")

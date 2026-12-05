@@ -1,8 +1,8 @@
-﻿"""Shared complex-to-real projections for learnable polyphase sampling.
+"""Shared complex-to-real projections for learnable polyphase sampling.
 
-Implements Norm, PolyDec (Eq. 13), MLP (Eq. 14) of Gabot et al. (WACV 2026),
-and our proposed ChebyPolyDec (phase-preserving radial tanh unit-disk map +
-orthogonal 2D Chebyshev polynomial basis, curing Stage-2 monomial explosion).
+Implements Norm, PolyDec (Eq. 13), and MLP (Eq. 14) of Gabot et al. (WACV 2026),
+together with ChebyPolyDec: a bounded tensor-product Chebyshev polynomial basis
+applied to radially compressed complex logits.
 """
 
 import torch
@@ -45,12 +45,15 @@ class PolyDec(nn.Module):
 
 
 class ChebyPolyDec(nn.Module):
-    """Proposed bounded orthogonal complex-to-real polynomial projection.
+    """Bounded tensor-product Chebyshev complex-to-real polynomial projection.
 
-    1) Radial unit-disk compression: z_tilde = (tanh(|z|) / |z|) * z in (-1, 1)^2,
-       preserving exact phase arg(z) and monotonic radial ordering while bounding |a|,|b|<1.
-    2) Orthogonal 2D Chebyshev basis T_i(a_tilde) * T_j(b_tilde) in [-1, 1],
-       matching PolyDec's exact parameter count with zero monomial explosion.
+    1) Smooth radial compression: r = sqrt(Re(z)^2 + Im(z)^2 + 1e-12),
+       z_tilde = (tanh(r) / r) * z, preserving phase for nonzero inputs while
+       mapping coordinates into (-1, 1)^2.
+    2) Tensor-product Chebyshev basis T_i(a_tilde) * T_j(b_tilde) in [-1, 1]
+       (orthogonal on [-1, 1]^2 under the Chebyshev product weight, not on the
+       unit disk or empirical SAR distribution). Matches raw PolyDec's parameter
+       count at the same degree; learned linear weights remain unconstrained.
     """
 
     def __init__(self, degree: int = 2):

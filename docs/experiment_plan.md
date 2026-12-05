@@ -1,14 +1,13 @@
 # Final Verified Real-PolSAR Benchmark (RADARSAT-2 San Francisco T3, 51 Runs)
+All final results reported in presentation/AI31203_Revised_Project_Presentation.pdf are stored under results/polsar_sf/polsar_sf_60ep/. Raw PolSAR binaries (data/) and trained checkpoints (checkpoints/) are excluded from git.
+- Dataset: Real RADARSAT-2 San Francisco C-band full-pol coherency matrix T3 (1800x1380, 100% valid PSD pixels), compressed via train-calibrated, numerically invertible phase-preserving log-magnitude mapping (rel_err = 1.22e-7, 100.00% Cloude-Pottier H-alpha round-trip).
+- Splits: 140 non-overlapping 128x128 macro-tiles assigned in a spatially balanced 70/15/15 grid -> 1,568 train / 352 val / 320 test 32x32 6-channel complex patches (mean H in [0.556, 0.589]). Leak-free means zero patch overlap and train-only normalization, not complete geographical independence.
+- Architecture & Optimization: 2-stage symmetric autoencoder (6 -> 16 -> 32 -> 16 -> 6, ~47.6k params), ModReLU activation, AdamW (lr=2e-3, wd=1e-4), CosineAnnealingLR (60 epochs, batch 64), exponential Gumbel annealing (tau: 1.0 -> 0.2), matched per-seed Norm initialization across paired LPS variants. Best validation-MSE checkpoint selected per run for test evaluation.
+- Matrix: 17 variants x 3 seeds (42, 43, 44) = 51 runs, 0 failures on NVIDIA RTX 3050 6GB (107/107 passing pytest unit tests).
+- Proposed Improvement (ChebyPolyDec): Probed raw PolyDec (D2-D6) and observed a 7-order Stage-2 growth (0.089 -> 1.90e6) alongside non-monotonic MSE degradation. Evaluated ChebyPolyDec (smooth radial tanh compression + bounded tensor-product Chebyshev basis on [-1, 1]^2, 0 extra params relative to same-degree raw PolyDec, unconstrained linear weights): achieved 12/12 paired wins (D2: -5.83%, D3: -13.67%, D4: -9.55%, D6: -4.23%), beat Norm by -2.49% (3/3), and matched D1/MLP closely (-0.34% vs MLP, 2/3, not established as statistically significant). Max observed LPS numerical shift error across 42 runs / 80,640 checks was <= 0.0046% (rounded 0.00%).
+- Key Limitations: ChebyPolyDec couples radial tanh compression with a Chebyshev basis (no normalized-monomial control experiment); 3 seeds and 1 geographical SAR scene; circular shift equivariance only under unique maximum phase scores; synthetic complex AWGN is not a complete physical model of SAR speckle.
 
-All final results reported in `presentation/AI31203_Revised_Project_Presentation.pdf` are stored under `results/polsar_sf/polsar_sf_60ep/`.
-
-- **Dataset:** Real RADARSAT-2 San Francisco C-band full-pol coherency matrix T3 (1800x1380, 100% valid PSD pixels), compressed via train-calibrated phase-preserving log-magnitude mapping (rel_err = 1.22e-7, 100.00% Cloude-Pottier H-alpha round-trip).
-- **Splits:** 140 non-overlapping 128x128 macro-tiles assigned in a spatially balanced 70/15/15 grid -> 1,568 train / 352 val / 320 test 32x32 6-channel complex patches (mean H in [0.556, 0.589] across all splits).
-- **Architecture & Optimization:** 2-stage symmetric autoencoder (6 -> 16 -> 32 -> 16 -> 6, ~47.6k params), ModReLU activation, AdamW (lr=2e-3, wd=1e-4), CosineAnnealingLR (60 epochs, batch 64), exponential Gumbel annealing (tau: 1.0 -> 0.2), matched per-seed Norm initialization across paired LPS variants.
-- **Matrix:** 17 variants x 3 seeds (42, 43, 44) = 51 runs, 0 failures on NVIDIA RTX 3050 6GB (107/107 passing pytest unit tests).
-- **Headline Contribution (ChebyPolyDec):** Diagnosed a 7-order Stage-2 monomial explosion (0.089 -> 1.90e6) in raw PolyDec (D2-D6) and introduced orthogonal bounded ChebyPolyDec (radial tanh unit-disk compression + 2D Chebyshev basis, 0 extra params), cutting peak Stage-2 scale by 10.2M x (0.186) and winning 12/12 paired runs (D2: -5.8%, D3: -13.7%, D4: -9.6%, D6: -4.2%) at exact 0.00% shift error.
-
-*(The original preliminary synthetic development logs remain archived below for full git traceability.)*
+(The original preliminary synthetic development logs remain archived below for full git traceability.)*
 
 ---
 
