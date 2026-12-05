@@ -1,3 +1,24 @@
+# Final Benchmark Extension: Bounded `ChebyPolyDec` (`src/projection.py`)
+
+In the two-stage RADARSAT-2 San Francisco PolSAR benchmark, unnormalized `PolyDec` (`D2–D6`) exhibited non-monotonic reconstruction degradation alongside 7-order Stage-2 growth in phase-centered contributions (`D6`: `0.089 → 1.90×10⁶`).
+
+- **Formulation (`ChebyPolyDec`):**
+  1. Smooth radial compression: `r = sqrt(Re(z)^2 + Im(z)^2 + 1e-12)`, `z_tilde = (tanh(r) / r) * z = a_tilde + j * b_tilde`, preserving phase for nonzero inputs while mapping `(a_tilde, b_tilde)` into `(-1, 1)^2`.
+  2. Tensor-product Chebyshev polynomial basis: `T_i(a_tilde) * T_{m-i}(b_tilde) ∈ [-1, 1]` for `1 <= m <= M` (orthogonal on `[-1, 1]^2` under the Chebyshev product weight, not on the unit disk or empirical SAR distribution). Learned linear weights remain unconstrained.
+- **Parameter Counts (Identical to Same-Degree Raw `PolyDec`, Not `Norm`):**
+  - 1 stage: `D2: 6`, `D3: 10`, `D4: 15`, `D6: 28`
+  - 2 stages: `D2: +12`, `D3: +20`, `D4: +30`, `D6: +56` (`0` additional parameters relative to same-degree raw `PolyDec`).
+- **Empirical Results (12/12 Paired Wins Over Raw `PolyDec`):**
+  - `D2`: `−5.83%` MSE (`0.0570`, Phase MAE `28.10°`, `H-alpha` F1 `53.63%`, `3/3` wins)
+  - `D3`: `−13.67%` MSE (`0.05697`, `3/3` wins; `−2.49%` vs. `Norm`, `3/3`; `−0.34%` vs. `MLP`, `2/3` — marginal / not statistically significant)
+  - `D4`: `−9.55%` MSE (`0.0571`, `3/3` wins)
+  - `D6`: `−4.23%` MSE (`0.0570 ± 0.0018`, `3/3` wins; Stage-2 peak contribution reduced from `1.90×10⁶` to `0.186`)
+- **Key Limitation:** `ChebyPolyDec` simultaneously introduces radial `tanh` compression and a tensor-product Chebyshev basis; without a normalized-monomial control experiment, the individual contributions of these two changes cannot be isolated.
+
+*(Original Member 2 PolyDec notes preserved below.)*
+
+---
+
 # PolyDec: implementation and experiment handover (Member 2)
 
 ## Projection

@@ -1,3 +1,16 @@
+# Final Two-Stage Real PolSAR Architecture (`src/polsar_models.py`)
+
+For the primary RADARSAT-2 San Francisco PolSAR benchmark (`results/polsar_sf/polsar_sf_60ep/`), the single-stage synthetic autoencoder (`src/model.py`, retained for test compatibility) was extended to a **two-stage symmetric complex autoencoder** (`EquivariantComplexAE`, ~47.6k real parameters):
+
+- **Dataflow (`32×32 → 16×16 → 8×8 → 16×16 → 32×32`):**
+  `Input (6, 32, 32)` → `Enc1 (6→16, Circ. 3×3 + modReLU)` → `Down1 (2×2 polyphase)` → `Enc2 (16→32, Circ. 3×3 + modReLU)` → `Down2 (2×2 polyphase)` → `Bottleneck (32→32, Circ. 3×3 + modReLU)` → `Up2 (matched IPoly w2) + Dec2 (32→16)` → `Up1 (matched IPoly w1) + Dec1 (16→6)`.
+- **Complex Activation & Baselines:** Uses `ModReLU` (smoothed magnitude `r = sqrt(a^2 + b^2 + 1e-12)`, `init_bias = 0.0`, preserving phase wherever output is nonzero), benchmarked across **17 controlled variants × 3 seeds = 51 runs**: non-equivariant `Strided` & `LPF` (`FixedGridComplexAE`), parameter-matched `Dual-RVNN (LPS)` (`50,083` params), `APS`, `LPS Norm`, `Raw PolyDec D1–D6`, `LPS MLP`, `D2 (Split-ReLU)`, `D2 (+Post-LPF)`, and `ChebyPolyDec D2/D3/D4/D6`.
+- **Equivariance & Training:** Theoretical circular shift equivariance holds when phase selection is unique (or paired with equivariant tie-breaking), matched down/upsampling weights are reused, and intermediate ops are shift-equivariant. Trained for 60 epochs (`AdamW`, `lr=2e-3`, `CosineAnnealingLR`, modified exponential Gumbel schedule `τ: 1.0 → 0.2`, best validation-MSE checkpoint selected). Numerically, all 42 evaluated LPS runs achieved maximum observed circular shift error `≤ 0.0046%` across 80,640 evaluations.
+
+*(Original Member 1 single-stage architecture notes preserved below.)*
+
+---
+
 # Lightweight complex autoencoder and polyphase sampling
 
 Independent reduced-scale implementation based on Gabot et al., *Shift-Equivariant Complex-Valued Convolutional Neural Networks*, WACV 2026, Sections 3.2–3.3 and Figure 1. This is not the authors' exact reconstruction architecture. No external code is copied.

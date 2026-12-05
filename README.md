@@ -24,8 +24,8 @@ Based on **Gabot et al., *Shift-Equivariant Complex-Valued Convolutional Neural 
 
 3. **Signal-Processing Ablations & Controlled Noise Robustness:**
    - **Phase-Preserving Activation:** `modReLU` (preserves phase wherever output is nonzero) reduces MSE by **−37.87%** and Phase MAE by **−13.59°** vs. `Split-ReLU` (`3/3` paired wins).
-   - **2D-FFT Spectral Evidence:** Post-upsampling LPF (`D2 +Post-LPF`) increases MSE by `+50.1%` vs. unblurred `D2` (`0.0909` vs. `0.0606`) and strongly attenuates high-frequency radar power (`HF log-power 2.02 → 0.47`), providing empirical support for Gabot et al. Sec. 4.4's omission of post-LPF in reconstruction.
-   - **Controlled Complex AWGN (30, 20, 10, 0 dB):** From Clean to 20 dB, equivariant CVNNs lead on both MSE and $H-\alpha$ OA. At `10 dB`, `CVNN LPF` edges `Cheby D3` in $H-\alpha$ OA (`68.6%` vs. `67.9%`) while `Cheby D3` maintains lower MSE (`0.078` vs. `0.119`). At extreme **`0 dB`**, `Dual-RVNN` achieves the lowest MSE (`0.170`) while `CVNN LPF` achieves the best $H-\alpha$ OA (`60.2%`, vs. `Cheby D3` `0.263` / `51.9%`). Projection degree had limited influence on AWGN robustness in our experiments.
+   - **2D-FFT Spectral Evidence:** Post-upsampling LPF (`D2 +Post-LPF`) increases MSE by `+50.1%` vs. unblurred `D2` (`0.0909` vs. `0.0606`) and strongly attenuates high-frequency radar power (`D2 → D2 +Post-LPF`: `1.25 → 0.47`, Ground Truth: `2.02`), providing empirical support for Gabot et al. Sec. 4.4's omission of post-LPF in reconstruction.
+   - **Controlled Complex AWGN (30, 20, 10, 0 dB):** From Clean to 20 dB, complex LPS models perform best among evaluated learnable equivariant models on both MSE and $H-\alpha$ OA (non-equivariant CVNN Strided achieves lower absolute MSE: 0.056 clean, 0.077 at 10 dB). At `10 dB`, `CVNN LPF` edges `Cheby D3` in $H-\alpha$ OA (`68.6%` vs. `67.9%`) while `Cheby D3` maintains lower MSE (`0.078` vs. `0.119`). At extreme **`0 dB`**, `Dual-RVNN` achieves the lowest MSE (`0.170`) while `CVNN LPF` achieves the best $H-\alpha$ OA (`60.2%`, vs. `Cheby D3` `0.263` / `51.9%`). Projection degree had limited influence on AWGN robustness in our experiments.
 
 ![ChebyPolyDec vs Raw PolyDec Comparison](results/polsar_sf/polsar_sf_60ep/plots/fig9_cheby_vs_polydec.png)
 
@@ -33,7 +33,7 @@ Based on **Gabot et al., *Shift-Equivariant Complex-Valued Convolutional Neural 
 
 ## Verified Benchmark Summary (320 Held-Out San Francisco Test Patches, 3-Seed Mean ± Std)
 
-| Model Variant | Domain | Params (+Proj) | Test MSE (↓) | PSNR (dB) | Phase MAE (°) | $H-\alpha$ OA / F1 (%) | Cr. S. Mean / Mean-of-Max (↓) |
+| Model Variant | Domain | Params (+Proj) | Test MSE (↓) | Recon. SNR (dB) | Phase MAE (°) | $H-\alpha$ OA / F1 (%) | Cr. S. Mean / Mean-of-Max (↓) |
 |---|:---:|---:|---:|---:|---:|---:|---:|
 | CVNN Strided | $\mathbb{C}$ | 40,620 (+0) | `0.0560 ± 0.0007` | 12.99 | 27.97° | 71.58 / 53.70 | 11.63% / 23.61% |
 | CVNN LPF (BlurPool) | $\mathbb{C}$ | 40,620 (+0) | `0.1110 ± 0.0019` | 10.02 | 37.13° | 69.93 / 48.52 | 5.61% / 10.47% |
@@ -72,8 +72,9 @@ Based on **Gabot et al., *Shift-Equivariant Complex-Valued Convolutional Neural 
 ## Quick Reproduction Guide
 
 ```bash
-# 1. Install pinned dependencies & run all 107 automated unit tests
-pip install -r requirements.txt
+# 1. Install pinned dependencies (Python 3.11 recommended) & run all 107 automated unit tests
+python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+python -m pip install -r requirements.txt
 python -m pytest -q
 
 # 2. Fetch real RADARSAT-2 San Francisco PolSAR T3 data into gitignored data/

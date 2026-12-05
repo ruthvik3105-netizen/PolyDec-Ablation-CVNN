@@ -1,4 +1,4 @@
-﻿"""Comprehensive evaluation & publication-grade matplotlib plotting for PolSAR checkpoints."""
+"""Comprehensive evaluation & publication-grade matplotlib plotting for PolSAR checkpoints."""
 import argparse
 import shutil
 from pathlib import Path
@@ -121,7 +121,10 @@ def main() -> None:
     if ov_src.exists():
         shutil.copy2(ov_src, plot_dir / "fig0_dataset_overview.png")
 
-    paths = sorted(ckpt_dir.glob("*.pt"))
+    paths = sorted(
+        path for path in ckpt_dir.glob("*.pt")
+        if path.stem.rsplit("_seed", 1)[0] in DISPLAY_NAMES
+    )
     if not paths:
         raise SystemExit(f"No checkpoints found in {ckpt_dir}")
 

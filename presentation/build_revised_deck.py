@@ -315,7 +315,7 @@ def build_deck():
     add_card(s6, 6.84, 5.30, 6.04, 1.62, "Macro-Tile Split Design & Polarimetric Metrics", [
         ("6-Ch Complex T3:", "[T11, T22, T33, T12, T13, T23] ∈ ℂ⁶×³²×³²; 100% valid PSD pixels."),
         ("Patches & Split Scope:", "1,568 train / 352 val / 320 test (32×32) from disjoint 128×128 tiles. Leak-free = no patch overlap or norm leakage (same scene, not geographically independent)."),
-        ("Metrics:", "Complex MSE, PSNR, Off-Diag Phase MAE (°), Cloude-Pottier H–α OA/F1."),
+        ("Metrics:", "Complex MSE, Recon. SNR (dB), Off-Diag Phase MAE (°), Cloude-Pottier H–α OA/F1."),
     ], fc=MINT, ec=TEAL, title_color=TEAL, font_size=8.9, title_size=11.0)
 
     # --- SLIDE 7: Q3 ARCHITECTURE & PROTOCOL ---
@@ -325,7 +325,7 @@ def build_deck():
     add_card(s7, 0.45, 4.58, 6.05, 2.34, "Training & Selection Protocol (All 51 Runs on RTX 3050 GPU)", [
         ("Total Scope:", "17 controlled variants × 3 seeds (42, 43, 44) = 51 runs, 0 failures (~76 min total)."),
         ("Optimization:", "AdamW (lr = 2×10⁻³, weight decay 10⁻⁴), CosineAnnealingLR (eta_min = 2×10⁻⁵) for 60 epochs, batch 64, grad clip 5.0."),
-        ("Gumbel & Model Selection:", "Exponential τ annealing 1.0 → 0.2 (Gabot et al. App. F.3); deterministic argmax in eval; best validation-MSE checkpoint selected per run for test evaluation."),
+        ("Gumbel & Model Selection:", "Exponential τ annealing 1.0 → 0.2 (our modified schedule); deterministic argmax in eval; best validation-MSE checkpoint selected per run for test evaluation."),
         ("Paired Fairness:", "Shared backbone/scorer initial weights copied from Norm per seed; Dual-RVNN matched at 50.1k vs. 47.6k params."),
     ], font_size=9.4, title_size=11.5)
     add_card(s7, 6.80, 4.58, 6.08, 2.34, "17-Variant Matrix & Automated Verification (107/107 Pytest)", [
@@ -467,8 +467,8 @@ def build_deck():
     style_table(t14.table, ["Model", "Clean", "10 dB", "0 dB"], n_rows, [1.35, 0.95, 0.95, 0.95],
                 font_size=8.1, highlight_rows={1: WARM, 2: ROSE, 6: MINT, 7: MINT}, align_cols=["l", "c", "c", "c"])
     add_banner(s14, 0.45, 5.62, 12.43, 1.30, "Metric-Specific Noise Findings (Controlled Synthetic AWGN ≠ Physical SAR Speckle):",
-               "(1) Reconstruction MSE: Complex LPS models (Cheby D3/D6, D1, MLP) lead from Clean to 10 dB (0.057→0.078 vs. LPF/RVNN 0.111→0.119), but at severe 0 dB Dual-RVNN achieves the lowest MSE (0.170), followed by CVNN LPF (0.186), vs. Cheby D3 (0.263).  "
-               "(2) Polarimetric H–α OA: Complex LPS leads at Clean–20 dB, whereas CVNN LPF edges Cheby D3 at 10 dB (68.6% vs. 67.9%) and achieves the highest H–α OA at 0 dB (60.2% vs. Dual-RVNN 56.2% and Cheby D3 51.9%).  "
+               "(1) Reconstruction MSE: Among evaluated learnable equivariant models, complex LPS (Cheby D3/D6, D1, MLP) achieves the lowest MSE from Clean to 10 dB (0.057→0.078 vs. LPF/RVNN 0.111→0.119; non-equivariant Strided attains lower absolute MSE: 0.056→0.077), but at severe 0 dB Dual-RVNN achieves the lowest MSE (0.170), followed by CVNN LPF (0.186), vs. Cheby D3 (0.263).  "
+               "(2) Polarimetric H–α OA: Among learnable equivariant models, complex LPS leads at Clean–20 dB, whereas CVNN LPF edges Cheby D3 at 10 dB (68.6% vs. 67.9%) and achieves the highest H–α OA at 0 dB (60.2% vs. Dual-RVNN 56.2% and Cheby D3 51.9%).  "
                "(3) Projection degree had limited influence on AWGN robustness in our experiments; severe-noise behavior is governed more by spatial smoothing/regularization.",
                fc=ICE, ec=BLUE, lead_col=NAVY, font_size=9.1)
 
@@ -482,7 +482,7 @@ def build_deck():
     ], fc=MINT, ec=TEAL, title_color=TEAL, font_size=9.4, title_size=11.1)
     add_card(s15, 6.75, 5.24, 6.13, 1.68, "2D-FFT Empirical Evidence on Post-LPF (Gabot et al. Sec. 4.4)", [
         ("Aliasing vs. Spectral Imaging:", "Downsampling causes spectral aliasing, while zero-insertion upsampling (IPoly) creates spectral imaging replicas; fixed post-LPF suppresses replicas but strongly attenuates true HF SAR energy."),
-        ("Empirical High-Frequency Attenuation:", "Above ω = π/2, GT log-power is 2.02; D1 retains 1.33 (L1 err 0.36), whereas +Post-LPF drops it to 0.47 (err 0.85) and BlurPool LPF to 0.18 (err 1.12)—consistent with Gabot et al. Sec. 4.4."),
+        ("Empirical High-Frequency Attenuation:", "Above ω = π/2, GT log-power is 2.02; D1 retains 1.33 and D2 retains 1.25, whereas D2 +Post-LPF drops to 0.47 (L1 err 0.85) and BlurPool LPF to 0.18 (err 1.12)—consistent with Gabot et al. Sec. 4.4."),
     ], fc=WARM, ec=AMBER, title_color=AMBER, font_size=9.2, title_size=11.1)
 
     # --- SLIDE 16: CONCLUSIONS, LIMITATIONS & FUTURE WORK ---
@@ -492,10 +492,10 @@ def build_deck():
     style_table(t16.table,
                 ["Research Question", "Verified Empirical Conclusion (320 Real San Francisco PolSAR Test Patches, 3 Matched Seeds)"],
                 [
-                    ["RQ1: Complex & Equivariant Priors", "Cheby D3 cuts MSE by 49.41%, Phase MAE by 21.33°, and raises H–α F1 by +8.31 pp vs. Dual-RVNN (fewer params). LPS achieves numerically near-zero shift error (max 0.0046%) vs. Strided (23.6% max) & LPF (10.5% max), with no tie failures observed."],
+                    ["RQ1: Complex & Equivariant Priors", "Cheby D3 cuts MSE by 49.41%, Phase MAE by 21.33°, and raises H–α F1 by +8.31 pp vs. Dual-RVNN (fewer params). LPS achieves numerically near-zero shift error (max 0.0046%) vs. Strided (23.6% mean-of-max) & LPF (10.5% mean-of-max), with no tie failures observed."],
                     ["RQ2: PolyDec Growth & ChebyPolyDec", "Raw PolyDec D2–D6 degrades non-monotonically alongside 7-order Stage-2 growth. Bounded ChebyPolyDec (0 extra params vs. raw PolyDec) wins 12/12 paired runs (up to −13.67% MSE), beats Norm by 2.49% (3/3), and matches D1 & MLP closely (−0.34% vs. MLP, 2/3, not statistically significant)."],
-                    ["RQ3: Controlled AWGN Robustness", "Complex LPS leads on MSE & H–α OA at Clean–20 dB; at 10 dB LPF edges OA (68.6% vs. 67.9%); at 0 dB Dual-RVNN gets lowest MSE (0.170) & LPF gets best OA (60.2%). Projection degree had limited impact on AWGN robustness."],
-                    ["RQ4: AI31203 SP Ablations", "modReLU cuts MSE by 37.87% & Phase MAE by 13.59° vs. Split-ReLU. 2D-FFT analysis provides empirical evidence that fixed post-LPF strongly attenuates high-frequency SAR scatterers (HF power 2.02→0.47), supporting Gabot et al. Sec. 4.4."],
+                    ["RQ3: Controlled AWGN Robustness", "Among evaluated learnable equivariant models, complex LPS performs best at Clean–20 dB (Strided attains lower absolute MSE); at 10 dB LPF edges OA (68.6% vs. 67.9%); at 0 dB Dual-RVNN gets lowest MSE (0.170) & LPF gets best OA (60.2%). Projection degree had limited impact on AWGN robustness."],
+                    ["RQ4: AI31203 SP Ablations", "modReLU cuts MSE by 37.87% & Phase MAE by 13.59° vs. Split-ReLU. 2D-FFT analysis provides empirical evidence that fixed post-LPF strongly attenuates high-frequency SAR scatterers (D2 → D2 +Post-LPF HF log-power: 1.25 → 0.47; GT: 2.02), supporting Gabot et al. Sec. 4.4."],
                 ], [2.95, 9.48], font_size=8.9, highlight_rows={1: MINT}, align_cols=["l", "l"])
     add_card(s16, 0.45, 4.18, 6.22, 2.74, "Honest Limitations", [
         ("Coupled Changes in ChebyPolyDec:", "Simultaneously introduces radial tanh compression and a Chebyshev polynomial basis. Without a normalized-monomial control experiment, the individual contributions of these two changes cannot be isolated."),
