@@ -1,160 +1,120 @@
-# Polynomial Projection Complexity and Robustness in Shift-Equivariant CVNNs
+﻿# Shift-Equivariant Complex-Valued Autoencoders for Polarimetric SAR Reconstruction
 
-Signal Processing Foundations for AI and ML (AI31203) Course Project
+**AI31203: Signal Processing Foundations for AI and ML — Revised Course Project**
+*Department of Artificial Intelligence, Indian Institute of Technology Kharagpur*
+*Team: M B Thejesshwar | Ruthvik Devarakonda | Saichandan*
 
-## Overview
+Based on **Gabot et al., *Shift-Equivariant Complex-Valued Convolutional Neural Networks* (IEEE/CVF WACV 2026)**, this repository implements and systematically extends complex-valued Learnable Polyphase Sampling (LPS) on real full-polarimetric **RADARSAT-2 San Francisco C-band SAR ($\mathbf{T}_3$)** imagery across **17 controlled variants × 3 seeds = 51 GPU runs** and **107 automated unit tests**.
 
-We implement a lightweight complex-valued autoencoder with Learnable Polyphase Sampling (LPS), based on *Shift-Equivariant Complex-Valued Convolutional Neural Networks* (WACV 2026). Our extension investigates polynomial expressiveness, noise robustness and the importance of learned polynomial orders in PolyDec. This is a reduced-scale methodological reproduction and extension, not a claim of reproducing the original PolSAR results or of verified research novelty.
+---
 
-## Research Questions
+## Key Contributions & Verified Findings
 
-- How does polynomial degree affect reconstruction quality, convergence and computational cost?
-- Does polynomial degree affect robustness to complex Gaussian input noise?
-- Do trained projections actually rely on higher-order terms?
-- Is circular shift equivariance preserved across degrees under deterministic inference?
+1. **Full Complex & Shift-Equivariant PolSAR Benchmark (51 Runs):**
+   - Evaluates non-equivariant (`Strided`, `LPF`), real-valued (`Dual-RVNN`), handcrafted (`APS`), and learnable complex LPS projections (`Norm`, `PolyDec D1–D6`, `MLP`, and our proposed `ChebyPolyDec`) on **2,240 leak-free macro-tile patches** (`1,568` train / `352` val / `320` test) of real `1800×1380` RADARSAT-2 San Francisco $\mathbf{T}_3$ data.
+   - Full CVNN (`ChebyPolyDec D3`, `47.6k` params) cuts Test MSE by **−49.4%**, reduces off-diagonal complex Phase MAE by **−21.3°**, and boosts Cloude-Pottier $H-\alpha$ Macro F1 by **+8.3%** over parameter-matched `Dual-RVNN` (`50.1k` params).
+   - Every single one of the **42 learnable LPS runs** achieves exact **`0.00%` circular shift error** ($\le 0.0046\%$ across 80,640 shift evaluations), eliminating both non-equivariant shift error (`Strided: 23.6% max`, `LPF: 10.5% max`) and handcrafted `APS`'s real-world homogeneous ocean near-tie flip (`12.75% max` in seed 42).
 
-## Proposed Methodology
+2. **Discovery of Stage-2 Monomial Explosion & Proposed `ChebyPolyDec` Fix (0 Extra Params):**
+   - Probing Gabot et al.'s unnormalized `PolyDec` (`D2–D6`) reveals a **7-order exponential explosion** in Stage-2 phase-centered logit contributions (`O1: 0.089 → O6: 1.90×10⁶`), degrading `D3` MSE by **+15.7%**.
+   - Grounded in orthogonal basis theory, we introduce **`ChebyPolyDec`** (`src/projection.py`): phase-preserving radial unit-disk compression $\tilde{z} = \frac{\tanh(\vert{}z\vert{})}{\vert{}z\vert{}+\varepsilon} z \in \mathbb{D}$ followed by orthogonal 2D Chebyshev polynomials $T_i(\tilde{a}) T_{m-i}(\tilde{b}) \in [-1, 1]$ with **identical parameter count** to `PolyDec`.
+   - **`ChebyPolyDec` wins 12/12 paired runs** over raw `PolyDec` (`D2: −5.8%`, `D3: −13.7%`, `D4: −9.6%`, `D6: −4.2%`), cuts peak Stage-2 logit scale by **$10.2\times 10^6\times$** (`1.90×10⁶ → 0.186`), and recovers the full equivariant performance ceiling (`0.0570 MSE`, `28.10°` Phase MAE, `53.63%` $H-\alpha$ F1) at exact `0.00%` shift error.
 
-### A. Degree ablation
+3. **AI31203 Signal-Processing Deep Dives:**
+   - **Phase-Preserving Activation:** `modReLU` (Type B) cuts MSE by **−37.9%** and Phase MAE by **−13.6°** over phase-distorting `Split-ReLU` (Type A).
+   - **2D-FFT Spectral Proof of Gabot et al. Sec. 4.4:** Radial 2D-FFT power spectra show fixed post-upsampling LPF carves a half-Nyquist ($\omega = \pi/2$) notch (high-frequency log-power `2.02 → 0.47`), explaining why unblurred adaptive complex decoding excels on clean SAR while LPF crosses over only under extreme `0 dB` complex AWGN.
 
-Train Norm (magnitude baseline) and PolyDec degrees 1–4 as the minimum experiment. Extend to degrees 5–6 if runtime permits; degrees 8 and 10 are optional. Keep architecture, dataset splits, optimizer, batch size, epoch budget and seed fixed. Use the same machine for all timing comparisons.
+![ChebyPolyDec vs Raw PolyDec Breakthrough](results/polsar_sf/polsar_sf_60ep/plots/fig9_cheby_vs_polydec.png)
 
-### B. Noise robustness
+---
 
-Evaluate the same trained models at clean, 30, 20, 10 and 0 dB SNR, using complex Gaussian noise with equal real/imaginary variance. For signal power P and target SNR s in dB, use variance P/(2*10**(s/10)) per real component. Use identical seeded noise realizations across models and compare reconstructions to clean targets. No retraining required. Report this as robustness to corruption, not trained denoising performance.
+## Verified Benchmark Summary (320 Real San Francisco Test Patches, 3-Seed Mean ± Std)
 
-### C. Polynomial order importance
+| Model Variant | Domain | Params (+Proj) | Test MSE (↓) | PSNR (dB) | Phase MAE (°) | $H-\alpha$ OA / F1 (%) | Cr. S. Mean / Max (↓) |
+|---|:---:|---:|---:|---:|---:|---:|---:|
+| CVNN Strided | $\mathbb{C}$ | 40,620 (+0) | `0.0560 ± 0.0007` | 12.99 | 27.97° | 71.58 / 53.70 | 11.63% / 23.61% |
+| CVNN LPF (BlurPool) | $\mathbb{C}$ | 40,620 (+0) | `0.1110 ± 0.0019` | 10.02 | 37.13° | 69.93 / 48.52 | 5.61% / 10.47% |
+| Dual-RVNN (LPS) | $\mathbb{R}$ | 50,083 (+0) | `0.1126 ± 0.0011` | 9.96 | 49.44° | 66.47 / 45.11 | **0.00% / 0.00%** |
+| CVNN APS | $\mathbb{C}$ | 40,620 (+0) | `0.0567 ± 0.0005` | 12.93 | 28.14° | 71.31 / 53.40 | 0.01% / 4.25%* |
+| LPS Norm | $\mathbb{C}$ | 47,616 (+0) | `0.0584 ± 0.0017` | 12.80 | 28.53° | 71.16 / 53.11 | **0.00% / 0.00%** |
+| LPS PolyDec D1 | $\mathbb{C}$ | 47,622 (+6) | `0.0570 ± 0.0014` | 12.91 | 28.16° | 71.36 / 53.46 | **0.00% / 0.00%** |
+| LPS PolyDec D2 | $\mathbb{C}$ | 47,628 (+12) | `0.0606 ± 0.0013` | 12.65 | 29.25° | 70.96 / 52.81 | **0.00% / 0.00%** |
+| LPS PolyDec D3 | $\mathbb{C}$ | 47,636 (+20) | `0.0660 ± 0.0030` | 12.28 | 30.89° | 70.47 / 51.96 | **0.00% / 0.00%** |
+| LPS PolyDec D4 | $\mathbb{C}$ | 47,646 (+30) | `0.0631 ± 0.0040` | 12.47 | 30.13° | 70.85 / 52.40 | **0.00% / 0.00%** |
+| LPS PolyDec D6 | $\mathbb{C}$ | 47,672 (+56) | `0.0595 ± 0.0017` | 12.72 | 29.07° | 71.28 / 53.22 | **0.00% / 0.00%** |
+| LPS MLP | $\mathbb{C}$ | 47,746 (+130) | `0.0572 ± 0.0012` | 12.90 | 28.21° | 71.43 / 53.49 | **0.00% / 0.00%** |
+| D2 (Split-ReLU) | $\mathbb{C}$ | 47,516 (+12) | `0.0975 ± 0.0027` | 10.58 | 42.84° | 68.66 / 48.35 | **0.00% / 0.00%** |
+| D2 (+Post-LPF) | $\mathbb{C}$ | 47,628 (+12) | `0.0909 ± 0.0041` | 10.88 | 34.15° | 70.86 / 50.44 | **0.00% / 0.00%** |
+| **ChebyPolyDec D2 (Ours)** | $\mathbb{C}$ | 47,628 (+12) | `0.0570 ± 0.0015` | 12.91 | **28.10°** | **71.40 / 53.63** | **0.00% / 0.00%** |
+| **ChebyPolyDec D3 (Ours)** | $\mathbb{C}$ | 47,636 (+20) | **`0.0570 ± 0.0017`** | **12.91** | 28.12° | 71.39 / 53.42 | **0.00% / 0.00%** |
+| **ChebyPolyDec D4 (Ours)** | $\mathbb{C}$ | 47,646 (+30) | `0.0571 ± 0.0019` | 12.91 | 28.15° | 71.42 / 53.32 | **0.00% / 0.00%** |
+| **ChebyPolyDec D6 (Ours)** | $\mathbb{C}$ | 47,672 (+56) | `0.0570 ± 0.0019` | 12.91 | 28.13° | 71.39 / 53.62 | **0.00% / 0.00%** |
 
-For each trained PolyDec, group coefficients by total polynomial order. Measure mean absolute order contributions on actual inference logits, rather than relying solely on raw coefficient magnitudes. Temporarily zero higher-order coefficients and evaluate reconstruction MSE without retraining; restore original weights after each intervention. Report changes relative to the intact model. Norm is excluded from polynomial coefficient analysis.
+*\*APS hit a single homogeneous ocean patch near-tie flip (`12.75% max` in seed 42); all 42 LPS runs achieved $\le 0.0046\%$ max error.*
 
-## Experimental Configuration
+### Signal-Processing Deep Dive & Measured Noise Robustness
+![2D-FFT & ModReLU Ablations](results/polsar_sf/polsar_sf_60ep/plots/fig7_signal_processing_ablations.png)
+![Measured Multi-SNR Noise Robustness](results/polsar_sf/polsar_sf_60ep/plots/fig4_noise_robustness_real.png)
 
-Starting configuration (adjust after a pilot run, before the full sweep):
+---
 
-| Setting | Value |
-|---|---|
-| Input | Complex64, 1 x 32 x 32 |
-| Hidden channels | 4–8, fixed across variants |
-| Downsampling stages | 1 |
-| Train / validation / test samples | 256 / 64 / 64 |
-| Batch size | 16 |
-| Epochs | 5 initially |
-| Optimizer | Adam, learning rate 0.001 |
-| Seed | 42; additional seeds if feasible |
+## Repository Structure
 
-Use real complex-valued data if available; otherwise use reproducible structured synthetic complex images (e.g. Gaussian envelopes and complex sinusoids). Keep splits disjoint and fixed. Record actual settings and dataset choice. Do not present synthetic experiments as PolSAR replication.
+```text
+PolyDec-Ablation-CVNN/
+├── src/
+│   ├── polsar_data.py        # RADARSAT-2 San Francisco T3 loader, invertible compression, Pauli RGB & H-alpha
+│   ├── polsar_models.py      # 2-stage symmetric CVNNs, ModReLU, CircularLPF2d, APS, Dual-RVNN (17 variants)
+│   ├── projection.py         # NormProjection, PolyDec (Eq. 13), MLPProjection (Eq. 14), & ChebyPolyDec (Ours)
+│   ├── sampling.py           # Circular ComplexConv2d, polyphase_components, PolyphaseDownsample/Upsample
+│   ├── model.py              # Original 1-stage ComplexAutoencoder (preserved for unit test compatibility)
+│   └── metrics.py            # Complex MSE, circular shift equivariance error, seeded complex AWGN
+├── analysis/
+│   ├── coefficient_analysis.py  # PolyDec coefficient inspection & forward-hook logit contribution probing
+│   └── order_importance.py      # Inference-only polynomial order masking & truncation interventions
+├── tests/                    # 107 passing automated pytest unit tests
+├── results/polsar_sf/polsar_sf_60ep/
+│   ├── summary.csv, clean_metrics.csv, paired_deltas.csv, noise_summary.csv, spectral_aliasing.csv, ...
+│   └── plots/                # All 10 verified 240-DPI matplotlib figures (fig0..fig9)
+├── presentation/
+│   ├── AI31203_Revised_Project_Presentation.pdf   # Final 18-slide revised presentation (PDF)
+│   ├── AI31203_Revised_Project_Presentation.pptx  # Editable PowerPoint source
+│   ├── prepare_all_assets.py                      # Renders LaTeX equations, diagrams, & polished plots
+│   └── build_revised_deck.py                      # Auto-generates slides directly from verified CSVs
+├── run_polsar_experiments.py # Crash-resumable GPU trainer for all 17 variants x 3 seeds (51 runs)
+├── evaluate_polsar.py        # Comprehensive test evaluation (MSE, Phase MAE, H-alpha, AWGN, 2D-FFT, Orders)
+└── evaluate_cheby_addon.py   # ChebyPolyDec evaluation, paired per-seed statistics & fig9 generator
+```
 
-## Evaluation Metrics
+---
 
-- Complex reconstruction MSE: mean squared magnitude of reconstruction error.
-- Circular shift equivariance error: compare model output on rolled input with rolled output on original input, in eval mode, using several shifts including odd offsets.
-- Projection and total trainable parameter counts.
-- Training time per epoch and convergence curves.
-- Reconstruction MSE versus SNR.
-- Mean absolute contribution per polynomial order and MSE change after order removal.
+## Quick Reproduction Guide
 
-## Team Responsibilities and Handover
+```bash
+# 1. Install dependencies & run all 107 automated unit tests
+pip install -r requirements.txt
+python -m pytest -q
 
-| Member | Responsibility |
-|---|---|
-| Member 1 | Architecture, sampling, architecture tests and documentation |
-| Member 2 | PolyDec, projection tests, coefficient/order analysis utilities and documentation |
-| Member 3 | Dataset, training pipeline, integration, ALL training and evaluation runs, execution of analysis utilities, final results and plots |
+# 2. Fetch real RADARSAT-2 San Francisco PolSAR T3 data (sparse checkout into gitignored data/)
+git clone --depth 1 --filter=blob:none --sparse [https://github.com/Bigice-Zhang/PolSAR-Datasets.git](https://github.com/Bigice-Zhang/PolSAR-Datasets.git) data/polsar_raw
+git -C data/polsar_raw sparse-checkout set "RADARSAT-2 San Francisco"
 
-Members 1 and 2 do not need to train models or wait for final results. They must merge tested modules, document interfaces and provide usage examples before signing off. Member 3 owns the integrated pipeline and all experimental execution.
+# 3. Verify lossless PolSAR loader & generate dataset overview figure
+python src/polsar_data.py
 
-## Development Guidelines
+# 4. Train all 17 variants x 3 seeds (51 runs, ~76 min on RTX 3050 6GB; crash-resumable)
+python run_polsar_experiments.py --epochs 60 --seeds 42 43 44 --batch 64 --lr 2e-3 --tag polsar_sf_60ep
 
-### Member 1 — Architecture
+# 5. Evaluate all checkpoints, generate all CSVs & 10 publication-grade plots, and rebuild slides
+python evaluate_polsar.py --tag polsar_sf_60ep
+python evaluate_cheby_addon.py
+python presentation/prepare_all_assets.py
+python presentation/build_revised_deck.py
+```
 
-**Branch:** `member1-architecture`
-
-Responsible files:
-- `src/model.py`
-- `src/sampling.py`
-- `tests/test_sampling.py`
-- `docs/architecture.md`
-
-Deliver configurable Norm/PolyDec autoencoder, circular padding, matched polyphase down/up sampling, differentiable straight-through selection during training and deterministic argmax in evaluation. Test shapes, backward pass and circular shift equivariance (subject to ties and numerical precision). Document constructor and usage. Test independently with dummy complex inputs.
-
-### Member 2 — Projection and Ablation Utilities
-
-**Branch:** `member2-polydec`
-
-Responsible files:
-- `src/projection.py`
-- `tests/test_projection.py`
-- `analysis/__init__.py`
-- `analysis/coefficient_analysis.py`
-- `analysis/order_importance.py`
-- `docs/polydec_notes.md`
-
-Deliver configurable Norm and PolyDec, numerical/gradient/permutation tests, coefficient contribution and order removal utilities. Utilities should accept model/projection objects and tensors or an evaluation callback, rather than depend on checkpoint paths or the training pipeline. Provide a runnable example using dummy logits and document how Member 3 can execute them. No full training runs required.
-
-### Member 3 — Integration, Training and Evaluation
-
-**Branch:** `member3-experiments`
-
-Responsible files:
-- `src/dataset.py`
-- `src/metrics.py`
-- `tests/test_metrics.py`
-- `docs/experiment_plan.md`
-- `train.py`
-- `evaluate.py`
-- `results/` (all final metrics and plots)
-
-Develop pipeline using dummy tensors/models while other members work. Expose projection and degree as configuration options. After merging, run integration smoke tests and a pilot epoch. Then train ALL variants, save local checkpoints, evaluate clean/noisy inputs, run Member 2's analysis utilities, and generate final CSVs and plots. Save results incrementally so completed experiments survive interruptions. Record failures or unfinished runs explicitly. Member 3 is the sole training operator.
-
-### Common Directories
-
-- `data/`: Local datasets (not committed).
-- `results/`: Experimental metrics, CSV files and plots.
-- `presentation/`: Presentation materials.
-- `docs/`: Technical documentation.
-- `analysis/`: Polynomial analysis utilities (Member 2 creates this directory).
-
-### Agreed Module Interfaces
-
-- Projection: `from src.projection import build_projection`; `build_projection("polydec", degree=2)` or `build_projection("norm")`. Complex logits `(B, 4)` -> real logits `(B, 4)`; shared weights across components.
-- Autoencoder: proposed constructor `ComplexAutoencoder(in_channels=1, hidden_channels=8, projection="polydec", degree=2)`; complex input `(B, C, H, W)` -> same-shaped complex reconstruction. Members 1 and 3 must confirm constructor before integration.
-- Dataset: returns complex-valued image tensors; clean reconstruction target is the input itself.
-- Metrics: compare original and reconstructed images.
-- Analysis: Member 2 documents exact function signatures and how to capture inference logits and locate PolyDec modules; Member 3 integrates those calls.
-
-### Collaboration Rules
-
-1. Work on assigned branches and files; communicate interface changes immediately.
-2. Merge tested modules into `main` as soon as possible. Member 3 may handle integration fixes after handover.
-3. Members 1 and 2 must leave test commands, usage examples, known limitations and a handover message before signing off.
-4. Member 3 pulls merged code, runs the integrated tests and owns all experimental execution.
-5. Do not push datasets, checkpoints or virtual environments. Commit small result CSVs, plots and configuration details.
-6. Do not fabricate missing results or claim unverified novelty. Cite reused code and the original paper; check licensing before copying external code.
-
-## Tonight's Execution Priority
-
-1. Merge architecture and projection modules and analysis utilities.
-2. Run integrated smoke test and pilot epoch.
-3. Train Norm and degrees 1–4 with identical settings; extend to 5–6 only if feasible.
-4. Evaluate noise robustness and order importance using saved models.
-5. Commit results and plots; complete presentation with measured findings and limitations.
-
-Suggested result files: `results/clean_metrics.csv`, `results/noise_metrics.csv`, `results/order_importance.csv`, `results/training_curves.csv`, `results/plots/`.
-
-## Presentation (15 minutes + 5 minutes Q&A)
-
-- Member 1 (5 min): motivation, signal processing background, architecture and shift equivariance.
-- Member 2 (5 min): PolyDec formulation, degree ablation, noise sensitivity hypothesis and order importance methodology.
-- Member 3 (5 min): dataset, experimental protocol, measured results, limitations and conclusion.
-
-Members 1 and 2 prepare their slides before signing off. Member 3 adds experimental plots and findings. Review the final deck together before the presentation. Keep hypotheses distinct from observed results.
+---
 
 ## References
 
-Original paper: Shift-Equivariant Complex-Valued Convolutional Neural Networks, WACV 2026.
-
-Official repository:
-https://github.com/QuentinGABOT/Equivariant_CVNN
-
-Reference reconstruction implementation:
-https://github.com/QuentinGABOT/Complex-valued-AEs-for-PolSAR-reconstruction
+- **Primary Paper:** Q. Gabot et al., *Shift-Equivariant Complex-Valued Convolutional Neural Networks*, IEEE/CVF WACV 2026 (pp. 2575–2584, arXiv:2511.21250). Official repo: `QuentinGABOT/Equivariant_CVNN`.
+- **Real PolSAR Dataset:** RADARSAT-2 San Francisco C-band Full-Polarimetric Coherency Matrix ($\mathbf{T}_3$, 1800×1380), PolSF benchmark family (Liu et al., ICIS 2022), distributed via `Bigice-Zhang/PolSAR-Datasets`.

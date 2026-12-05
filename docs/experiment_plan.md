@@ -1,3 +1,17 @@
+# Final Verified Real-PolSAR Benchmark (RADARSAT-2 San Francisco T3, 51 Runs)
+
+All final results reported in `presentation/AI31203_Revised_Project_Presentation.pdf` are stored under `results/polsar_sf/polsar_sf_60ep/`.
+
+- **Dataset:** Real RADARSAT-2 San Francisco C-band full-pol coherency matrix T3 (1800x1380, 100% valid PSD pixels), compressed via train-calibrated phase-preserving log-magnitude mapping (rel_err = 1.22e-7, 100.00% Cloude-Pottier H-alpha round-trip).
+- **Splits:** 140 non-overlapping 128x128 macro-tiles assigned in a spatially balanced 70/15/15 grid -> 1,568 train / 352 val / 320 test 32x32 6-channel complex patches (mean H in [0.556, 0.589] across all splits).
+- **Architecture & Optimization:** 2-stage symmetric autoencoder (6 -> 16 -> 32 -> 16 -> 6, ~47.6k params), ModReLU activation, AdamW (lr=2e-3, wd=1e-4), CosineAnnealingLR (60 epochs, batch 64), exponential Gumbel annealing (tau: 1.0 -> 0.2), matched per-seed Norm initialization across paired LPS variants.
+- **Matrix:** 17 variants x 3 seeds (42, 43, 44) = 51 runs, 0 failures on NVIDIA RTX 3050 6GB (107/107 passing pytest unit tests).
+- **Headline Contribution (ChebyPolyDec):** Diagnosed a 7-order Stage-2 monomial explosion (0.089 -> 1.90e6) in raw PolyDec (D2-D6) and introduced orthogonal bounded ChebyPolyDec (radial tanh unit-disk compression + 2D Chebyshev basis, 0 extra params), cutting peak Stage-2 scale by 10.2M x (0.186) and winning 12/12 paired runs (D2: -5.8%, D3: -13.7%, D4: -9.6%, D6: -4.2%) at exact 0.00% shift error.
+
+*(The original preliminary synthetic development logs remain archived below for full git traceability.)*
+
+---
+
 # Experiments - Member 3
 
 ## Commands (run from the repository root)
