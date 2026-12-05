@@ -1,4 +1,4 @@
-﻿# Shift-Equivariant Complex-Valued Autoencoders for Polarimetric SAR Reconstruction
+# Shift-Equivariant Complex-Valued Autoencoders for Polarimetric SAR Reconstruction
 
 **AI31203: Signal Processing Foundations for AI and ML — Revised Course Project**
 *Department of Artificial Intelligence, Indian Institute of Technology Kharagpur*
@@ -13,7 +13,7 @@ Based on **Gabot et al., *Shift-Equivariant Complex-Valued Convolutional Neural 
 1. **Full Complex & Shift-Equivariant PolSAR Benchmark (51 Runs):**
    - Evaluates non-equivariant (`Strided`, `LPF`), real-valued (`Dual-RVNN`), handcrafted (`APS`), and learnable complex LPS projections (`Norm`, `PolyDec D1–D6`, `MLP`, and our proposed `ChebyPolyDec`) on **2,240 leak-free macro-tile patches** (`1,568` train / `352` val / `320` test) of real `1800×1380` RADARSAT-2 San Francisco $\mathbf{T}_3$ data.
    - Full CVNN (`ChebyPolyDec D3`, `47.6k` params) cuts Test MSE by **−49.4%**, reduces off-diagonal complex Phase MAE by **−21.3°**, and boosts Cloude-Pottier $H-\alpha$ Macro F1 by **+8.3%** over parameter-matched `Dual-RVNN` (`50.1k` params).
-   - Every single one of the **42 learnable LPS runs** achieves exact **`0.00%` circular shift error** ($\le 0.0046\%$ across 80,640 shift evaluations), eliminating both non-equivariant shift error (`Strided: 23.6% max`, `LPF: 10.5% max`) and handcrafted `APS`'s real-world homogeneous ocean near-tie flip (`12.75% max` in seed 42).
+   - Every single one of the **42 learnable LPS runs** achieves exact **`0.00%` circular shift error** (≤ 0.0046% across 80,640 shift evaluations), eliminating both non-equivariant shift error (`Strided: 23.6% max`, `LPF: 10.5% max`) and handcrafted `APS`'s real-world homogeneous ocean near-tie flip (`12.75% max` in seed 42).
 
 2. **Discovery of Stage-2 Monomial Explosion & Proposed `ChebyPolyDec` Fix (0 Extra Params):**
    - Probing Gabot et al.'s unnormalized `PolyDec` (`D2–D6`) reveals a **7-order exponential explosion** in Stage-2 phase-centered logit contributions (`O1: 0.089 → O6: 1.90×10⁶`), degrading `D3` MSE by **+15.7%**.
@@ -50,7 +50,7 @@ Based on **Gabot et al., *Shift-Equivariant Complex-Valued Convolutional Neural 
 | **ChebyPolyDec D4 (Ours)** | $\mathbb{C}$ | 47,646 (+30) | `0.0571 ± 0.0019` | 12.91 | 28.15° | 71.42 / 53.32 | **0.00% / 0.00%** |
 | **ChebyPolyDec D6 (Ours)** | $\mathbb{C}$ | 47,672 (+56) | `0.0570 ± 0.0019` | 12.91 | 28.13° | 71.39 / 53.62 | **0.00% / 0.00%** |
 
-*\*APS hit a single homogeneous ocean patch near-tie flip (`12.75% max` in seed 42); all 42 LPS runs achieved $\le 0.0046\%$ max error.*
+*\*APS hit a single homogeneous ocean patch near-tie flip (`12.75% max` in seed 42); all 42 LPS runs achieved ≤ 0.0046% max error.*
 
 ### Signal-Processing Deep Dive & Measured Noise Robustness
 ![2D-FFT & ModReLU Ablations](results/polsar_sf/polsar_sf_60ep/plots/fig7_signal_processing_ablations.png)
